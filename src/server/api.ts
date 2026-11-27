@@ -4874,6 +4874,7 @@ router.get('/user/affiliate', requireAuth, async (req: AuthRequest, res) => {
 // Admin: Get Stats & Analytics
 router.get('/admin/stats', requireAdmin, async (req: AuthRequest, res) => {
   try {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     // Today in IST (Indian Standard Time: UTC + 5:30)
     const now = new Date();
     const istOffsetMs = 5.5 * 60 * 60 * 1000;
@@ -4893,7 +4894,10 @@ router.get('/admin/stats', requireAdmin, async (req: AuthRequest, res) => {
       orderStatuses,
       pendingDeposits,
     ] = await Promise.all([
-      db.select({ count: sql<number>`count(*)` }).from(users),
+      db
+        .select({ count: sql<number>`count(*)` })
+        .from(users)
+        .where(sql`LOWER(COALESCE(${users.email}, '')) NOT LIKE 'eyj%' AND LOWER(COALESCE(${users.email}, '')) != 'undefined'`),
       db.select({
         count: sql<number>`count(*)`,
         totalSpent: sql<number>`COALESCE(sum(${orders.charge}), 0)`,
@@ -4950,6 +4954,7 @@ router.get('/admin/stats', requireAdmin, async (req: AuthRequest, res) => {
 // Admin: Get Users List
 router.get('/admin/users', requireAdmin, async (req: AuthRequest, res) => {
   try {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     const list = await db
       .select()
       .from(users)

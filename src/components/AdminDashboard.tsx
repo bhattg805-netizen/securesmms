@@ -125,6 +125,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
 
   // Main data states
   const [usersList, setUsersList] = useState<User[]>([]);
+  const [usersLoaded, setUsersLoaded] = useState(false);
   const [ordersList, setOrdersList] = useState<Order[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [services, setServices] = useState<Service[]>([]);
@@ -676,16 +677,32 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
     if (!token) return;
     try {
       setStatsLoading(true);
-      const res = await fetch(getApiUrl('/api/admin/stats'), {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setStats(data);
+      const headers = { Authorization: `Bearer ${token}` };
+      const [statsRes, usersRes] = await Promise.all([
+        fetch(getApiUrl('/api/admin/stats'), { headers, cache: 'no-store' }),
+        fetch(getApiUrl('/api/admin/users'), { headers, cache: 'no-store' }).catch(() => null),
+      ]);
+
+      let syncedUsersCount: number | null = null;
+      if (usersRes && usersRes.ok) {
+        const usersData = await usersRes.json().catch(() => null);
+        if (Array.isArray(usersData)) {
+          setUsersList(usersData);
+          setUsersLoaded(true);
+          syncedUsersCount = usersData.length;
+        }
+      }
+
+      if (statsRes.ok) {
+        const data = await statsRes.json();
+        setStats({
+          ...data,
+          usersCount: syncedUsersCount !== null ? syncedUsersCount : Number(data?.usersCount || 0),
+        });
         setLastStatsRefresh(new Date());
       } else {
-        const errData = await res.json().catch(() => ({}));
-        showError(errData.error || `Failed to load dashboard stats (${res.status}).`);
+        const errData = await statsRes.json().catch(() => ({}));
+        showError(errData.error || `Failed to load dashboard stats (${statsRes.status}).`);
       }
     } catch (err) {
       console.error('Failed to fetch admin stats:', err);
@@ -700,9 +717,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
     fetchAdminData();
   }, [token, activeTab]);
 
-  // Periodic 30s live stats updater when viewing the stats dashboard
+  // Periodic 30s live stats & user ledger updater when viewing stats or users tab
   useEffect(() => {
-    if (activeTab === 'stats' && token) {
+    if ((activeTab === 'stats' || activeTab === 'users') && token) {
       const interval = setInterval(() => {
         fetchStats();
       }, 30000);
@@ -735,15 +752,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
       if (activeTab === 'stats') {
         await Promise.all([
           fetchStats(),
-          fetch(getApiUrl('/api/admin/users'), { headers })
-            .then(async (r) => {
-              if (r.ok) {
-                const data = await r.json();
-                if (Array.isArray(data)) setUsersList(data);
-              }
-            })
-            .catch(() => {}),
-          fetch(getApiUrl('/api/admin/providers'), { headers })
+          fetch(getApiUrl('/api/admin/providers'), { headers, cache: 'no-store' })
             .then(async (r) => {
               if (r.ok) {
                 const data = await r.json();
@@ -755,10 +764,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
       } else if (activeTab === 'appointments') {
         await fetchAdminAppointments();
       } else if (activeTab === 'users') {
-        const res = await fetch(getApiUrl('/api/admin/users'), { headers });
+        const res = await fetch(getApiUrl('/api/admin/users'), { headers, cache: 'no-store' });
         if (res.ok) {
           const data = await res.json();
-          setUsersList(Array.isArray(data) ? data : []);
+          const list = Array.isArray(data) ? data : [];
+          setUsersList(list);
+          setUsersLoaded(true);
+          setStats((prev) => ({ ...prev, usersCount: list.length }));
         } else {
           const errData = await res.json().catch(() => ({}));
           showError(errData.error || `Failed to load registered users (${res.status}).`);
@@ -2663,7 +2675,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
               {[
                 {
                   label: 'Total Accounts',
-                  value: stats.usersCount,
+                  value: usersLoaded ? usersList.length : stats.usersCount,
                   subtitle: 'Registered Users',
                   icon: <Users className="w-5 h-5 text-purple-400" />,
                   border: 'border-white/5',
@@ -2911,10 +2923,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                   onClick={async () => {
                     setLoading(true);
                     try {
-                      const res = await fetch('/api/admin/users', { headers: { Authorization: `Bearer ${token}` } });
+                      const res = await fetch(getApiUrl('/api/admin/users'), { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
                       if (res.ok) {
                         const data = await res.json();
-                        setUsersList(data);
+                        const list = Array.isArray(data) ? data : [];
+                        setUsersList(list);
+                        setUsersLoaded(true);
+                        setStats((prev) => ({ ...prev, usersCount: list.length }));
                         showSuccess('Users data refreshed successfully.');
                       }
                     } catch {
