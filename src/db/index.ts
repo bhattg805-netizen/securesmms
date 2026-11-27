@@ -32,7 +32,7 @@ export function normalizeDatabaseUrl(raw?: string): string | undefined {
       .replace('postgres://postgres:', 'postgres://postgres.esyfiidahljvwjqcvskg:')
       .replace('db.esyfiidahljvwjqcvskg.supabase.co:5432', 'aws-0-ap-northeast-2.pooler.supabase.com:6543')
       .replace('db.esyfiidahljvwjqcvskg.supabase.co', 'aws-0-ap-northeast-2.pooler.supabase.com:6543');
-  } else if (url.includes('supabase.co:5432')) {
+  } else if (url.includes('pooler.supabase.com:5432') || url.includes('supabase.co:5432')) {
     url = url.replace(':5432', ':6543');
   }
 
@@ -1043,6 +1043,10 @@ export const createPool = () => {
     return mockPool;
   }
 
+  const isServerless = Boolean(process.env.VERCEL || process.env.VERCEL_ENV || process.env.AWS_LAMBDA_FUNCTION_NAME);
+  const poolMax = Math.max(1, parseInt(process.env.PG_POOL_MAX || (isServerless ? '1' : '10'), 10) || (isServerless ? 1 : 10));
+  const idleTimeoutMs = isServerless ? 5000 : 30000;
+
   // 1. Cloud SQL or explicit SQL_HOST/SQL_USER
   if (process.env.SQL_HOST && (process.env.SQL_USER || process.env.SQL_ADMIN_USER)) {
     dbRuntimeStatus.mode = 'cloudsql';
@@ -1060,10 +1064,10 @@ export const createPool = () => {
       database,
       ssl: isSocket || process.env.SQL_SSL === 'false' ? false : (process.env.SQL_SSL === 'true' ? { rejectUnauthorized: false } : false),
       connectionTimeoutMillis: 10000,
-      max: 10,
-      idleTimeoutMillis: 30000,
-      keepAlive: true,
-      keepAliveInitialDelayMillis: 10000,
+      max: poolMax,
+      idleTimeoutMillis: idleTimeoutMs,
+      allowExitOnIdle: isServerless,
+      ...(isServerless ? {} : { keepAlive: true, keepAliveInitialDelayMillis: 10000 }),
     });
     wrapPoolWithInMemoryFallback(realPool);
     return realPool;
@@ -1081,8 +1085,9 @@ export const createPool = () => {
       connectionString,
       ssl: isLocalhost || disableSsl ? false : { rejectUnauthorized: false },
       connectionTimeoutMillis: 10000,
-      max: 10,
-      idleTimeoutMillis: 30000,
+      max: poolMax,
+      idleTimeoutMillis: idleTimeoutMs,
+      allowExitOnIdle: isServerless,
     });
     wrapPoolWithInMemoryFallback(realPool);
     return realPool;
@@ -1097,9 +1102,10 @@ export const createPool = () => {
     password: process.env.SQL_PASSWORD || process.env.SQL_ADMIN_PASSWORD || '',
     database: process.env.SQL_DB_NAME || 'youthsmm',
     ssl: process.env.SQL_SSL === 'true' ? { rejectUnauthorized: false } : false,
-    connectionTimeoutMillis: 5000,
-    max: 5,
-    idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 10000,
+    max: isServerless ? 1 : 5,
+    idleTimeoutMillis: idleTimeoutMs,
+    allowExitOnIdle: isServerless,
   });
   wrapPoolWithInMemoryFallback(realPool);
   return realPool;
@@ -1189,13 +1195,24 @@ function wrapPoolWithInMemoryFallback(poolInstance: any) {
   } as any);
 }
 
-// Create singleton pool instance
-const pool = createPool();
+// Global singleton pool & Drizzle instance per serverless container / Node process
+const globalForDb = globalThis as unknown as {
+  __youthsmmPgPool?: any;
+  __youthsmmDrizzleDb?: ReturnType<typeof drizzle<typeof schema>>;
+};
 
-// Run non-blocking schema check if an external database is configured
-if (isDatabaseConfigured) {
-  ensureSchemaReady((stmt) => pool.query(stmt)).catch(() => {});
+const isServerlessEnv = Boolean(process.env.VERCEL || process.env.VERCEL_ENV || process.env.AWS_LAMBDA_FUNCTION_NAME);
+const pool = globalForDb.__youthsmmPgPool ?? createPool();
+if (!globalForDb.__youthsmmPgPool) {
+  globalForDb.__youthsmmPgPool = pool;
+  // Run non-blocking schema check only on long-lived servers to avoid extra cold-start connections in serverless
+  if (isDatabaseConfigured && !isServerlessEnv) {
+    ensureSchemaReady((stmt) => pool.query(stmt)).catch(() => {});
+  }
 }
 
-// Initialize Drizzle with the pool and schema
-export const db = drizzle(pool, { schema });
+// Initialize Drizzle with the single shared pool and schema
+export const db = globalForDb.__youthsmmDrizzleDb ?? drizzle(pool, { schema });
+if (!globalForDb.__youthsmmDrizzleDb) {
+  globalForDb.__youthsmmDrizzleDb = db;
+}

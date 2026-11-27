@@ -372,9 +372,12 @@ function normalizeDatabaseUrl(raw) {
   }
   if (url.includes("db.ixhkffzlxawrbvchfcta.supabase.co")) {
     url = url.replace("postgresql://postgres:", "postgresql://postgres.ixhkffzlxawrbvchfcta:").replace("postgres://postgres:", "postgres://postgres.ixhkffzlxawrbvchfcta:").replace("db.ixhkffzlxawrbvchfcta.supabase.co:5432", "aws-0-ap-northeast-2.pooler.supabase.com:6543").replace("db.ixhkffzlxawrbvchfcta.supabase.co", "aws-0-ap-northeast-2.pooler.supabase.com:6543");
+  } else if (url.includes("pooler.supabase.com:5432") || url.includes("supabase.co:5432")) {
+    url = url.replace(":5432", ":6543");
   }
   return url;
 }
+var SERVERLESS_POOL_MAX = Math.max(1, parseInt(process.env.PG_POOL_MAX || "1", 10) || 1);
 var createPool = () => {
   if (process.env.SQL_HOST && (process.env.SQL_USER || process.env.SQL_ADMIN_USER) && (process.env.SQL_PASSWORD || process.env.SQL_ADMIN_PASSWORD)) {
     const user = process.env.SQL_USER || process.env.SQL_ADMIN_USER || "ai_studio_app_user";
@@ -389,11 +392,10 @@ var createPool = () => {
       password,
       database,
       ssl: isSocket || process.env.SQL_SSL === "false" ? false : process.env.SQL_SSL === "true" ? { rejectUnauthorized: false } : false,
-      connectionTimeoutMillis: 15e3,
-      max: 10,
-      idleTimeoutMillis: 3e4,
-      keepAlive: true,
-      keepAliveInitialDelayMillis: 1e4
+      connectionTimeoutMillis: 1e4,
+      max: SERVERLESS_POOL_MAX,
+      idleTimeoutMillis: 5e3,
+      allowExitOnIdle: true
     });
   }
   const rawUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL;
@@ -403,9 +405,10 @@ var createPool = () => {
     return new Pool({
       connectionString,
       ssl: isLocalhost ? false : { rejectUnauthorized: false },
-      connectionTimeoutMillis: 15e3,
-      max: 10,
-      idleTimeoutMillis: 3e4
+      connectionTimeoutMillis: 1e4,
+      max: SERVERLESS_POOL_MAX,
+      idleTimeoutMillis: 5e3,
+      allowExitOnIdle: true
     });
   }
   return new Pool({
@@ -415,56 +418,63 @@ var createPool = () => {
     password: process.env.SQL_PASSWORD || process.env.SQL_ADMIN_PASSWORD || "",
     database: process.env.SQL_DB_NAME || "youthsmm",
     ssl: process.env.SQL_SSL === "true" ? { rejectUnauthorized: false } : false,
-    connectionTimeoutMillis: 15e3,
-    max: 10,
-    idleTimeoutMillis: 3e4,
-    keepAlive: true,
-    keepAliveInitialDelayMillis: 1e4
+    connectionTimeoutMillis: 1e4,
+    max: SERVERLESS_POOL_MAX,
+    idleTimeoutMillis: 5e3,
+    allowExitOnIdle: true
   });
 };
-var pool = createPool();
-pool.on("error", (err) => {
-  console.error("Unexpected error on idle SQL pool client:", err);
-});
-var originalQuery = pool.query;
-pool.query = (async function(...args) {
-  let attempts = 0;
-  const maxAttempts = 3;
-  while (true) {
-    try {
-      attempts++;
-      return await originalQuery.apply(this, args);
-    } catch (err) {
-      const isConnectionError = err?.message?.includes("Connection terminated unexpectedly") || err?.message?.includes("Client has encountered a connection error") || err?.message?.includes("terminating connection due to administrator command") || err?.message?.includes("read ECONNRESET") || err?.code === "57P01" || err?.code === "57P02" || err?.code === "57P03" || err?.code === "08006" || err?.code === "08001" || err?.code === "08004";
-      if (isConnectionError && attempts < maxAttempts) {
-        console.log(`[DB Pool] Re-initiating query operation (attempt ${attempts}/${maxAttempts})...`);
-        await new Promise((resolve) => setTimeout(resolve, 150 * attempts));
-        continue;
+var globalForDb = globalThis;
+var pool = globalForDb.__youthsmmPgPool;
+if (!pool) {
+  pool = createPool();
+  pool.on("error", (err) => {
+    console.error("Unexpected error on idle SQL pool client:", err);
+  });
+  const originalQuery = pool.query;
+  pool.query = (async function(...args) {
+    let attempts = 0;
+    const maxAttempts = 3;
+    while (true) {
+      try {
+        attempts++;
+        return await originalQuery.apply(this, args);
+      } catch (err) {
+        const isConnectionError = err?.message?.includes("Connection terminated unexpectedly") || err?.message?.includes("Client has encountered a connection error") || err?.message?.includes("terminating connection due to administrator command") || err?.message?.includes("read ECONNRESET") || err?.code === "57P01" || err?.code === "57P02" || err?.code === "57P03" || err?.code === "08006" || err?.code === "08001" || err?.code === "08004";
+        if (isConnectionError && attempts < maxAttempts) {
+          console.log(`[DB Pool] Re-initiating query operation (attempt ${attempts}/${maxAttempts})...`);
+          await new Promise((resolve) => setTimeout(resolve, 150 * attempts));
+          continue;
+        }
+        throw err;
       }
-      throw err;
     }
-  }
-});
-var originalConnect = pool.connect;
-pool.connect = (async function(...args) {
-  let attempts = 0;
-  const maxAttempts = 3;
-  while (true) {
-    try {
-      attempts++;
-      return await originalConnect.apply(this, args);
-    } catch (err) {
-      const isConnectionError = err?.message?.includes("Connection terminated unexpectedly") || err?.message?.includes("Client has encountered a connection error") || err?.message?.includes("terminating connection due to administrator command") || err?.message?.includes("read ECONNRESET") || err?.code === "57P01" || err?.code === "57P02" || err?.code === "57P03" || err?.code === "08006" || err?.code === "08001" || err?.code === "08004";
-      if (isConnectionError && attempts < maxAttempts) {
-        console.log(`[DB Pool] Re-connecting stream socket (attempt ${attempts}/${maxAttempts})...`);
-        await new Promise((resolve) => setTimeout(resolve, 150 * attempts));
-        continue;
+  });
+  const originalConnect = pool.connect;
+  pool.connect = (async function(...args) {
+    let attempts = 0;
+    const maxAttempts = 3;
+    while (true) {
+      try {
+        attempts++;
+        return await originalConnect.apply(this, args);
+      } catch (err) {
+        const isConnectionError = err?.message?.includes("Connection terminated unexpectedly") || err?.message?.includes("Client has encountered a connection error") || err?.message?.includes("terminating connection due to administrator command") || err?.message?.includes("read ECONNRESET") || err?.code === "57P01" || err?.code === "57P02" || err?.code === "57P03" || err?.code === "08006" || err?.code === "08001" || err?.code === "08004";
+        if (isConnectionError && attempts < maxAttempts) {
+          console.log(`[DB Pool] Re-connecting stream socket (attempt ${attempts}/${maxAttempts})...`);
+          await new Promise((resolve) => setTimeout(resolve, 150 * attempts));
+          continue;
+        }
+        throw err;
       }
-      throw err;
     }
-  }
-});
-var db = drizzle(pool, { schema: schema_exports });
+  });
+  globalForDb.__youthsmmPgPool = pool;
+}
+var db = globalForDb.__youthsmmDrizzleDb || drizzle(pool, { schema: schema_exports });
+if (!globalForDb.__youthsmmDrizzleDb) {
+  globalForDb.__youthsmmDrizzleDb = db;
+}
 
 // src/server/supabase.ts
 import { createClient } from "@supabase/supabase-js";

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   LayoutDashboard,
@@ -357,14 +358,52 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
   const serviceDropdownRef = React.useRef<HTMLDivElement>(null);
   const quickSearchRef = React.useRef<HTMLDivElement>(null);
   const isSubmittingOrderRef = React.useRef(false);
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return window.matchMedia('(max-width: 639px)').matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 639px)');
+    const update = () => setIsMobileViewport(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
+
+  const isAnyOrderDropdownOpen = isCategoryDropdownOpen || isServiceDropdownOpen || isQuickSearchOpen;
+
+  // Lock background scroll on mobile when Category or Service modal sheet is open
+  useEffect(() => {
+    if (!isMobileViewport || (!isCategoryDropdownOpen && !isServiceDropdownOpen)) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isMobileViewport, isCategoryDropdownOpen, isServiceDropdownOpen]);
+
+  // Close dropdowns on Escape key
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsCategoryDropdownOpen(false);
+        setIsServiceDropdownOpen(false);
+        setIsQuickSearchOpen(false);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   // Close dropdowns on click outside
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (categoryDropdownRef.current && !categoryDropdownRef.current.contains(event.target as Node)) {
+      if (!isMobileViewport && categoryDropdownRef.current && !categoryDropdownRef.current.contains(event.target as Node)) {
         setIsCategoryDropdownOpen(false);
       }
-      if (serviceDropdownRef.current && !serviceDropdownRef.current.contains(event.target as Node)) {
+      if (!isMobileViewport && serviceDropdownRef.current && !serviceDropdownRef.current.contains(event.target as Node)) {
         setIsServiceDropdownOpen(false);
       }
       if (quickSearchRef.current && !quickSearchRef.current.contains(event.target as Node)) {
@@ -373,7 +412,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
+  }, [isMobileViewport]);
 
   const [massInput, setMassInput] = useState('');
   const [depositCurrency, setDepositCurrency] = useState<'INR' | 'USD'>('INR');
@@ -1237,8 +1276,10 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
   }, [allCategories, services, selectedPlatform]);
 
   const displayedCategories = useMemo(() => {
-    return filteredCategories;
-  }, [filteredCategories]);
+    if (!categorySearchQuery.trim()) return filteredCategories;
+    const q = categorySearchQuery.toLowerCase().trim();
+    return filteredCategories.filter(c => c.name.toLowerCase().includes(q));
+  }, [filteredCategories, categorySearchQuery]);
 
   // Filtered services for new order (strictly restricted to selectedPlatform when a platform is active)
   const availableServices = useMemo(() => {
@@ -2301,7 +2342,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
 
                 <form onSubmit={handlePlaceOrder} className="space-y-5">
                   {/* Search Bar Above Category */}
-                  <div ref={quickSearchRef} className="relative">
+                  <div ref={quickSearchRef} className={`relative ${isQuickSearchOpen ? 'z-[80]' : 'z-10'}`}>
                     <label className={`block text-[11px] font-extrabold uppercase tracking-wider mb-2 ${isDarkMode ? 'text-gray-400' : 'text-stone-500'}`}>
                       Search Category / Service
                     </label>
@@ -2350,15 +2391,22 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                           animate={{ opacity: 1, y: 0, scale: 1 }}
                           exit={{ opacity: 0, y: 6, scale: 0.98 }}
                           transition={{ duration: 0.15 }}
-                          className={`absolute left-0 right-0 top-full mt-2 z-50 rounded-2xl border shadow-2xl overflow-hidden backdrop-blur-md max-h-72 overflow-y-auto p-1.5 space-y-1 ${
+                          className={`absolute left-0 right-0 top-full mt-2 z-[90] rounded-2xl border shadow-2xl overflow-hidden backdrop-blur-md max-h-[min(320px,52dvh)] sm:max-h-72 overflow-y-auto overscroll-contain p-1.5 pb-3 space-y-1 ${
                             isDarkMode
                               ? 'bg-[#1C1C1C] border-[#2A2A2A] text-white shadow-2xl'
-                              : 'bg-[#FFFDF9]/95 border-[#EAE3D2] text-stone-900'
+                              : 'bg-[#FFFDF9]/98 border-[#EAE3D2] text-stone-900'
                           }`}
                         >
-                          <div className={`px-3 py-1.5 text-[10px] font-black uppercase tracking-wider ${isDarkMode ? 'text-gray-400 border-white/5' : 'text-stone-500 border-[#EAE3D2]'} flex items-center justify-between border-b mb-1`}>
+                          <div className={`sticky top-0 z-10 px-3 py-1.5 text-[10px] font-black uppercase tracking-wider ${isDarkMode ? 'bg-[#1C1C1C] text-gray-400 border-white/5' : 'bg-[#FFFDF9] text-stone-500 border-[#EAE3D2]'} flex items-center justify-between border-b mb-1`}>
                             <span>Matching Results ({matchingQuickServices.length})</span>
-                            <span className="text-[9px] text-[#FF3030] font-bold">Click to Select</span>
+                            <button
+                              type="button"
+                              onClick={() => setIsQuickSearchOpen(false)}
+                              className="text-[10px] text-[#FF3030] font-bold hover:underline cursor-pointer flex items-center gap-1"
+                            >
+                              <span>Close</span>
+                              <X className="w-3 h-3" />
+                            </button>
                           </div>
 
                           {matchingQuickServices.length === 0 ? (
@@ -2413,7 +2461,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                   </div>
 
                   {/* Step 2: Category Dropdown with Animated Platform/Category Logo */}
-                  <div ref={categoryDropdownRef} className="relative">
+                  <div ref={categoryDropdownRef} className={`relative ${isCategoryDropdownOpen ? 'z-[80]' : 'z-10'}`}>
                     <label className={`block text-[11px] font-extrabold uppercase tracking-wider mb-2 ${isDarkMode ? 'text-gray-400' : 'text-stone-500'}`}>
                       Step 2: Category
                     </label>
@@ -2453,7 +2501,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                         </span>
                       </div>
 
-                      {/* Dropdown Blue Arrow Indicator matching reference */}
+                      {/* Dropdown Arrow Indicator */}
                       <div className="flex items-center space-x-1.5 shrink-0 ml-2">
                         <div className="w-5 h-5 rounded bg-[#FF3030] text-white flex items-center justify-center font-black text-[9px] shadow-xs">
                           {isCategoryDropdownOpen ? '▲' : '▼'}
@@ -2461,41 +2509,41 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                       </div>
                     </button>
 
-                    {/* Animated Category Popover List */}
-                    <AnimatePresence>
-                      {isCategoryDropdownOpen && (
-                        <motion.div
-                          initial={{ opacity: 0, y: 6, scale: 0.98 }}
-                          animate={{ opacity: 1, y: 0, scale: 1 }}
-                          exit={{ opacity: 0, y: 6, scale: 0.98 }}
-                          transition={{ duration: 0.15 }}
-                          className={`absolute left-0 right-0 top-full mt-2 z-50 rounded-2xl border shadow-2xl overflow-hidden backdrop-blur-md ${
-                            isDarkMode
-                              ? 'bg-[#1C1C1C] border-[#2A2A2A] text-white shadow-2xl'
-                              : 'bg-[#FFFDF9]/95 border-[#EAE3D2] text-stone-900'
-                          }`}
-                        >
-                          {/* Categories List */}
-                          <div className="max-h-80 sm:max-h-72 overflow-y-auto p-1.5 space-y-1">
-                            {displayedCategories.length === 0 ? (
-                              <div className="py-6 text-center text-xs text-gray-400 flex flex-col items-center justify-center space-y-2">
-                                {catalogLoading ? (
-                                  <>
-                                    <RefreshCw className="w-4 h-4 text-[#FF3030] animate-spin" />
-                                    <span>Loading categories...</span>
-                                  </>
-                                ) : (
-                                  <span>
-                                    {selectedPlatform !== 'All'
-                                      ? `No ${selectedPlatform} categories found`
-                                      : 'No matching categories found'}
-                                  </span>
-                                )}
-                              </div>
-                            ) : (
-                              displayedCategories.map((cat) => {
-                                const isCatSelected = String(cat.id) === String(newOrder.categoryId);
-                                return (
+                    {/* Desktop Inline Category Popover */}
+                    {!isMobileViewport && (
+                      <AnimatePresence>
+                        {isCategoryDropdownOpen && (
+                          <motion.div
+                            initial={{ opacity: 0, y: 6, scale: 0.98 }}
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            exit={{ opacity: 0, y: 6, scale: 0.98 }}
+                            transition={{ duration: 0.15 }}
+                            className={`absolute left-0 right-0 top-full mt-2 z-[90] rounded-2xl border shadow-2xl overflow-hidden backdrop-blur-md ${
+                              isDarkMode
+                                ? 'bg-[#1C1C1C] border-[#2A2A2A] text-white shadow-2xl'
+                                : 'bg-[#FFFDF9]/98 border-[#EAE3D2] text-stone-900'
+                            }`}
+                          >
+                            <div className="max-h-[min(320px,calc(100dvh-10rem))] overflow-y-auto overscroll-contain p-1.5 pb-2.5 space-y-1">
+                              {displayedCategories.length === 0 ? (
+                                <div className="py-6 text-center text-xs text-gray-400 flex flex-col items-center justify-center space-y-2">
+                                  {catalogLoading ? (
+                                    <>
+                                      <RefreshCw className="w-4 h-4 text-[#FF3030] animate-spin" />
+                                      <span>Loading categories...</span>
+                                    </>
+                                  ) : (
+                                    <span>
+                                      {selectedPlatform !== 'All'
+                                        ? `No ${selectedPlatform} categories found`
+                                        : 'No matching categories found'}
+                                    </span>
+                                  )}
+                                </div>
+                              ) : (
+                                displayedCategories.map((cat) => {
+                                  const isCatSelected = String(cat.id) === String(newOrder.categoryId);
+                                  return (
                                     <button
                                       key={cat.id}
                                       type="button"
@@ -2515,7 +2563,135 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                                         setIsCategoryDropdownOpen(false);
                                         setCategorySearchQuery('');
                                       }}
-                                    className={`w-full px-3 py-2.5 min-h-[44px] rounded-xl text-left text-xs sm:text-[13px] font-bold flex items-center justify-between gap-2 transition-all cursor-pointer ${
+                                      className={`w-full px-3 py-2.5 min-h-[44px] rounded-xl text-left text-xs sm:text-[13px] font-bold flex items-center justify-between gap-2 transition-all cursor-pointer ${
+                                        isCatSelected
+                                          ? 'bg-[#FF3030] text-white shadow-xs'
+                                          : isDarkMode
+                                          ? 'hover:bg-[#252525] text-gray-200'
+                                          : 'hover:bg-[#FAF7EE] text-stone-800'
+                                      }`}
+                                    >
+                                      <div className="flex items-center space-x-3 min-w-0 flex-1">
+                                        <div className="shrink-0">
+                                          <ServiceCategoryIcon name={cat.name} icon={cat.icon} size="sm" />
+                                        </div>
+                                        <span className="break-words leading-snug">{cat.name}</span>
+                                      </div>
+                                      {isCatSelected && <Check className="w-4 h-4 text-white shrink-0 ml-2" />}
+                                    </button>
+                                  );
+                                })
+                              )}
+                            </div>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    )}
+
+                    {/* Mobile Portal Category Picker Sheet (Never clipped or covered by bottom nav/floating widgets) */}
+                    {isMobileViewport && isCategoryDropdownOpen && typeof document !== 'undefined' && createPortal(
+                      <div
+                        className="fixed inset-0 z-[9990] bg-black/55 backdrop-blur-[2px] flex items-center justify-center p-3 pt-12 pb-6"
+                        onClick={() => {
+                          setIsCategoryDropdownOpen(false);
+                          setCategorySearchQuery('');
+                        }}
+                      >
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className={`w-full max-w-lg max-h-[82dvh] flex flex-col rounded-2xl border shadow-2xl overflow-hidden ${
+                            isDarkMode
+                              ? 'bg-[#1C1C1C] border-[#2A2A2A] text-white'
+                              : 'bg-[#FFFDF9] border-[#EAE3D2] text-stone-900'
+                          }`}
+                        >
+                          <div className={`px-4 py-3 border-b shrink-0 space-y-2.5 ${isDarkMode ? 'border-[#2A2A2A] bg-[#161616]' : 'border-[#EAE3D2] bg-[#FAF7EE]'}`}>
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="text-xs font-black uppercase tracking-wider text-[#FF3030]">Step 2</span>
+                                <span className="text-sm font-extrabold truncate">Choose Category ({displayedCategories.length})</span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setIsCategoryDropdownOpen(false);
+                                  setCategorySearchQuery('');
+                                }}
+                                aria-label="Close categories"
+                                className={`w-8 h-8 rounded-xl flex items-center justify-center border cursor-pointer shrink-0 ${
+                                  isDarkMode
+                                    ? 'bg-[#252525] border-[#333] text-gray-300'
+                                    : 'bg-white border-[#EAE3D2] text-stone-700'
+                                }`}
+                              >
+                                <X className="w-4 h-4" />
+                              </button>
+                            </div>
+                            <div className="relative">
+                              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" />
+                              <input
+                                type="text"
+                                value={categorySearchQuery}
+                                onChange={(e) => setCategorySearchQuery(e.target.value)}
+                                placeholder="Filter categories..."
+                                className={`w-full pl-9 pr-8 py-2 min-h-[40px] rounded-xl border text-base sm:text-xs font-semibold focus:outline-none ${
+                                  isDarkMode
+                                    ? 'bg-[#141414] border-[#2A2A2A] text-white placeholder-gray-500 focus:border-[#FF3030]'
+                                    : 'bg-white border-[#EAE3D2] text-stone-900 placeholder-stone-400 focus:border-red-600'
+                                }`}
+                              />
+                              {categorySearchQuery && (
+                                <button
+                                  type="button"
+                                  onClick={() => setCategorySearchQuery('')}
+                                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600 cursor-pointer"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2 pb-4 space-y-1.5">
+                            {displayedCategories.length === 0 ? (
+                              <div className="py-8 text-center text-xs text-gray-400 flex flex-col items-center justify-center space-y-2">
+                                {catalogLoading ? (
+                                  <>
+                                    <RefreshCw className="w-4 h-4 text-[#FF3030] animate-spin" />
+                                    <span>Loading categories...</span>
+                                  </>
+                                ) : (
+                                  <span>
+                                    {selectedPlatform !== 'All'
+                                      ? `No ${selectedPlatform} categories found`
+                                      : 'No matching categories found'}
+                                  </span>
+                                )}
+                              </div>
+                            ) : (
+                              displayedCategories.map((cat) => {
+                                const isCatSelected = String(cat.id) === String(newOrder.categoryId);
+                                return (
+                                  <button
+                                    key={cat.id}
+                                    type="button"
+                                    onClick={() => {
+                                      const catServices = services.filter(s => {
+                                        const sCatId = String(s.categoryId ?? (s as any).category_id ?? '');
+                                        const matchesCat = sCatId === String(cat.id);
+                                        const matchesPlat = selectedPlatform === 'All' || isServiceInPlatform(s, selectedPlatform);
+                                        return matchesCat && matchesPlat;
+                                      });
+                                      const firstSrv = catServices.length > 0 ? catServices[0] : null;
+                                      setNewOrder({
+                                        ...newOrder,
+                                        categoryId: String(cat.id),
+                                        serviceId: firstSrv ? String(firstSrv.id) : '',
+                                      });
+                                      setIsCategoryDropdownOpen(false);
+                                      setCategorySearchQuery('');
+                                    }}
+                                    className={`w-full px-3 py-2.5 min-h-[46px] rounded-xl text-left text-xs font-bold flex items-center justify-between gap-2 transition-all cursor-pointer ${
                                       isCatSelected
                                         ? 'bg-[#FF3030] text-white shadow-xs'
                                         : isDarkMode
@@ -2535,13 +2711,14 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                               })
                             )}
                           </div>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
+                        </div>
+                      </div>,
+                      document.body
+                    )}
                   </div>
 
                   {/* Step 3: Service Dropdown */}
-                  <div ref={serviceDropdownRef} className="relative">
+                  <div ref={serviceDropdownRef} className={`relative ${isServiceDropdownOpen ? 'z-[80]' : 'z-10'}`}>
                     <label className={`block text-[11px] font-extrabold uppercase tracking-wider mb-2 ${isDarkMode ? 'text-gray-400' : 'text-stone-500'}`}>
                       Step 3: Service
                     </label>
@@ -2580,7 +2757,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                         )}
                       </div>
 
-                      {/* Dropdown Blue Arrow Indicator */}
+                      {/* Dropdown Arrow Indicator */}
                       <div className="flex items-center space-x-1.5 shrink-0 ml-2">
                         <div className="w-5 h-5 rounded bg-[#FF3030] text-white flex items-center justify-center font-black text-[9px] shadow-xs">
                           {isServiceDropdownOpen ? '▲' : '▼'}
@@ -2588,34 +2765,34 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                       </div>
                     </button>
 
-                    {/* Animated Service Popover List */}
-                    <AnimatePresence>
-                      {isServiceDropdownOpen && (
-                        <motion.div
-                          initial={{ opacity: 0, y: 6, scale: 0.98 }}
-                          animate={{ opacity: 1, y: 0, scale: 1 }}
-                          exit={{ opacity: 0, y: 6, scale: 0.98 }}
-                          transition={{ duration: 0.15 }}
-                          className={`absolute left-0 right-0 top-full mt-2 z-50 rounded-2xl border shadow-2xl overflow-hidden backdrop-blur-md ${
-                            isDarkMode
-                              ? 'bg-[#1C1C1C] border-[#2A2A2A] text-white shadow-2xl'
-                              : 'bg-[#FFFDF9]/95 border-[#EAE3D2] text-stone-900'
-                          }`}
-                        >
-                          {/* Services List */}
-                          <div className="max-h-80 sm:max-h-72 overflow-y-auto p-1.5 space-y-1">
-                            {displayedServices.length === 0 ? (
-                              <div className="py-6 text-center text-xs text-gray-400 flex flex-col items-center justify-center space-y-1">
-                                <span>No services available yet</span>
-                                <span className="text-[11px] text-gray-500">Services will appear here once added by Admin</span>
-                              </div>
-                            ) : (
-                              displayedServices.map((s) => {
-                                const isSrvSelected = String(s.id) === String(newOrder.serviceId);
-                                return (
-                                  <button
-                                    key={s.id}
-                                    type="button"
+                    {/* Desktop Inline Service Popover */}
+                    {!isMobileViewport && (
+                      <AnimatePresence>
+                        {isServiceDropdownOpen && (
+                          <motion.div
+                            initial={{ opacity: 0, y: 6, scale: 0.98 }}
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            exit={{ opacity: 0, y: 6, scale: 0.98 }}
+                            transition={{ duration: 0.15 }}
+                            className={`absolute left-0 right-0 top-full mt-2 z-[90] rounded-2xl border shadow-2xl overflow-hidden backdrop-blur-md ${
+                              isDarkMode
+                                ? 'bg-[#1C1C1C] border-[#2A2A2A] text-white shadow-2xl'
+                                : 'bg-[#FFFDF9]/98 border-[#EAE3D2] text-stone-900'
+                            }`}
+                          >
+                            <div className="max-h-[min(320px,calc(100dvh-10rem))] overflow-y-auto overscroll-contain p-1.5 pb-2.5 space-y-1">
+                              {displayedServices.length === 0 ? (
+                                <div className="py-6 text-center text-xs text-gray-400 flex flex-col items-center justify-center space-y-1">
+                                  <span>No services available yet</span>
+                                  <span className="text-[11px] text-gray-500">Services will appear here once added by Admin</span>
+                                </div>
+                              ) : (
+                                displayedServices.map((s) => {
+                                  const isSrvSelected = String(s.id) === String(newOrder.serviceId);
+                                  return (
+                                    <button
+                                      key={s.id}
+                                      type="button"
                                       onClick={() => {
                                         setNewOrder({
                                           ...newOrder,
@@ -2625,7 +2802,125 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                                         setIsServiceDropdownOpen(false);
                                         setServiceSearchQuery('');
                                       }}
-                                    className={`w-full px-3 py-2.5 min-h-[44px] rounded-xl text-left text-xs font-semibold flex items-start sm:items-center justify-between gap-2.5 transition-all cursor-pointer ${
+                                      className={`w-full px-3 py-2.5 min-h-[44px] rounded-xl text-left text-xs font-semibold flex items-start sm:items-center justify-between gap-2.5 transition-all cursor-pointer ${
+                                        isSrvSelected
+                                          ? 'bg-[#FF3030] text-white shadow-xs'
+                                          : isDarkMode
+                                          ? 'hover:bg-[#252525] text-gray-200'
+                                          : 'hover:bg-[#FAF7EE] text-stone-800'
+                                      }`}
+                                    >
+                                      <div className="min-w-0 flex-1">
+                                        <span className="font-bold block break-words leading-snug text-xs sm:text-[13px]">
+                                          #{s.id} - {s.name}
+                                        </span>
+                                        <span className={`block mt-0.5 text-[11px] tabular-nums ${isSrvSelected ? 'text-white/90' : isDarkMode ? 'text-gray-400' : 'text-stone-600'}`}>
+                                          Min: {s.minAmount} &middot; Max: {s.maxAmount}
+                                        </span>
+                                      </div>
+                                      <div className="text-right shrink-0 tabular-nums font-extrabold">
+                                        <span className={isSrvSelected ? 'text-white' : isDarkMode ? 'text-emerald-400' : 'text-emerald-700'}>
+                                          {formatAmount(s.pricePerThousand)}
+                                        </span>
+                                        <span className={`block text-[10px] ${isSrvSelected ? 'text-white/85' : isDarkMode ? 'text-gray-400' : 'text-stone-600'}`}>/ 1K</span>
+                                      </div>
+                                    </button>
+                                  );
+                                })
+                              )}
+                            </div>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    )}
+
+                    {/* Mobile Portal Service Picker Sheet (Never clipped or covered by bottom nav/floating widgets) */}
+                    {isMobileViewport && isServiceDropdownOpen && typeof document !== 'undefined' && createPortal(
+                      <div
+                        className="fixed inset-0 z-[9990] bg-black/55 backdrop-blur-[2px] flex items-center justify-center p-3 pt-12 pb-6"
+                        onClick={() => {
+                          setIsServiceDropdownOpen(false);
+                          setServiceSearchQuery('');
+                        }}
+                      >
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className={`w-full max-w-lg max-h-[82dvh] flex flex-col rounded-2xl border shadow-2xl overflow-hidden ${
+                            isDarkMode
+                              ? 'bg-[#1C1C1C] border-[#2A2A2A] text-white'
+                              : 'bg-[#FFFDF9] border-[#EAE3D2] text-stone-900'
+                          }`}
+                        >
+                          <div className={`px-4 py-3 border-b shrink-0 space-y-2.5 ${isDarkMode ? 'border-[#2A2A2A] bg-[#161616]' : 'border-[#EAE3D2] bg-[#FAF7EE]'}`}>
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="text-xs font-black uppercase tracking-wider text-[#FF3030]">Step 3</span>
+                                <span className="text-sm font-extrabold truncate">Choose Service ({displayedServices.length})</span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setIsServiceDropdownOpen(false);
+                                  setServiceSearchQuery('');
+                                }}
+                                aria-label="Close services"
+                                className={`w-8 h-8 rounded-xl flex items-center justify-center border cursor-pointer shrink-0 ${
+                                  isDarkMode
+                                    ? 'bg-[#252525] border-[#333] text-gray-300'
+                                    : 'bg-white border-[#EAE3D2] text-stone-700'
+                                }`}
+                              >
+                                <X className="w-4 h-4" />
+                              </button>
+                            </div>
+                            <div className="relative">
+                              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" />
+                              <input
+                                type="text"
+                                value={serviceSearchQuery}
+                                onChange={(e) => setServiceSearchQuery(e.target.value)}
+                                placeholder="Filter services by name or ID..."
+                                className={`w-full pl-9 pr-8 py-2 min-h-[40px] rounded-xl border text-base sm:text-xs font-semibold focus:outline-none ${
+                                  isDarkMode
+                                    ? 'bg-[#141414] border-[#2A2A2A] text-white placeholder-gray-500 focus:border-[#FF3030]'
+                                    : 'bg-white border-[#EAE3D2] text-stone-900 placeholder-stone-400 focus:border-red-600'
+                                }`}
+                              />
+                              {serviceSearchQuery && (
+                                <button
+                                  type="button"
+                                  onClick={() => setServiceSearchQuery('')}
+                                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600 cursor-pointer"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2 pb-4 space-y-1.5">
+                            {displayedServices.length === 0 ? (
+                              <div className="py-8 text-center text-xs text-gray-400 flex flex-col items-center justify-center space-y-1">
+                                <span>No services found</span>
+                                <span className="text-[11px] text-gray-500">Try clearing the filter or picking another category</span>
+                              </div>
+                            ) : (
+                              displayedServices.map((s) => {
+                                const isSrvSelected = String(s.id) === String(newOrder.serviceId);
+                                return (
+                                  <button
+                                    key={s.id}
+                                    type="button"
+                                    onClick={() => {
+                                      setNewOrder({
+                                        ...newOrder,
+                                        categoryId: String(s.categoryId ?? newOrder.categoryId),
+                                        serviceId: String(s.id),
+                                      });
+                                      setIsServiceDropdownOpen(false);
+                                      setServiceSearchQuery('');
+                                    }}
+                                    className={`w-full px-3 py-2.5 min-h-[46px] rounded-xl text-left text-xs font-semibold flex items-start justify-between gap-2.5 transition-all cursor-pointer ${
                                       isSrvSelected
                                         ? 'bg-[#FF3030] text-white shadow-xs'
                                         : isDarkMode
@@ -2634,7 +2929,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                                     }`}
                                   >
                                     <div className="min-w-0 flex-1">
-                                      <span className="font-bold block break-words leading-snug text-xs sm:text-[13px]">
+                                      <span className="font-bold block break-words leading-snug text-xs">
                                         #{s.id} - {s.name}
                                       </span>
                                       <span className={`block mt-0.5 text-[11px] tabular-nums ${isSrvSelected ? 'text-white/90' : isDarkMode ? 'text-gray-400' : 'text-stone-600'}`}>
@@ -2652,9 +2947,10 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                               })
                             )}
                           </div>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
+                        </div>
+                      </div>,
+                      document.body
+                    )}
                   </div>
 
 
@@ -4836,27 +5132,29 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
         </div>
       </nav>
 
-      {/* Floating Left Side WhatsApp Support Button */}
-      <WhatsAppSupportButton
-        phoneNumber={publicSettings.whatsappNumber || '8795005604'}
-        isDarkMode={isDarkMode}
-        websiteName={publicSettings.websiteName || 'YouthSMM'}
-        userName={user.username || user.name || 'User'}
-      />
+      {/* Floating Left Side WhatsApp Support Button & Right Side AI ChatBot (hidden while order dropdowns are open) */}
+      <div className={isAnyOrderDropdownOpen ? 'opacity-0 invisible pointer-events-none transition-all duration-150' : 'transition-all duration-150'}>
+        <WhatsAppSupportButton
+          phoneNumber={publicSettings.whatsappNumber || '8795005604'}
+          isDarkMode={isDarkMode}
+          websiteName={publicSettings.websiteName || 'YouthSMM'}
+          userName={user.username || user.name || 'User'}
+        />
 
-      {/* Floating YouthSMM AI Chat Assistant */}
-      <AiChatBot
-        isEmbedded={false}
-        userId={user.id}
-        userName={user.username || user.name || 'User'}
-        isDarkMode={isDarkMode}
-        latestOrderId={orders && orders.length > 0 ? orders[0].id : undefined}
-        onNavigateTab={(tab) => setActiveTab(tab)}
-        whatsappNumber={publicSettings.whatsappNumber || '8795005604'}
-        telegramUsername={publicSettings.telegramUsername || '@securesmmtursted'}
-        telegramChannel={publicSettings.telegramChannel || 'https://t.me/securesmmtursted'}
-        websiteName={publicSettings.websiteName || 'YouthSMM'}
-      />
+        {/* Floating YouthSMM AI Chat Assistant */}
+        <AiChatBot
+          isEmbedded={false}
+          userId={user.id}
+          userName={user.username || user.name || 'User'}
+          isDarkMode={isDarkMode}
+          latestOrderId={orders && orders.length > 0 ? orders[0].id : undefined}
+          onNavigateTab={(tab) => setActiveTab(tab)}
+          whatsappNumber={publicSettings.whatsappNumber || '8795005604'}
+          telegramUsername={publicSettings.telegramUsername || '@securesmmtursted'}
+          telegramChannel={publicSettings.telegramChannel || 'https://t.me/securesmmtursted'}
+          websiteName={publicSettings.websiteName || 'YouthSMM'}
+        />
+      </div>
     </div>
   );
 };
