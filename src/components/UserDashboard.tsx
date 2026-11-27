@@ -998,34 +998,29 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
   // Baseline preset categories is empty so user panel is 100% clean when catalog is empty/deleted
   const DEFAULT_PLATFORM_CATEGORIES: Category[] = [];
 
-  // Helper to match text or tokens against selected platform with aliases (fb, insta, yt, etc.)
-  const isMatchingPlatform = (text?: string | null, platformId?: string | null): boolean => {
-    if (!platformId || platformId === 'All') return true;
-    if (!text) return false;
+  const KNOWN_PLATFORMS = ['tiktok', 'instagram', 'youtube', 'telegram', 'facebook', 'spotify', 'twitter'] as const;
+
+  // Helper to match text or tokens against a specific platform with aliases (fb, insta, yt, etc.)
+  const matchesRawPlatformToken = (text: string, p: string): boolean => {
     const t = text.toLowerCase();
-    const p = platformId.toLowerCase();
 
     if (p === 'facebook') {
       return (
         t.includes('facebook') ||
         t.includes('face book') ||
         t.includes('face-book') ||
-        t.includes('meta') ||
         t.includes('fanpage') ||
         t.includes('fan page') ||
         t.includes('page like') ||
         t.includes('page follower') ||
         /\bfb\b/i.test(t) ||
         /(?:^|[^a-z0-9])fb(?:[^a-z0-9]|$)/i.test(t) ||
-        t.includes('fb ') ||
-        t.includes(' fb') ||
         t.includes('fb-') ||
         t.includes('fb_') ||
         t.includes('fb/') ||
         t.includes('[fb') ||
         t.includes('(fb') ||
-        t.startsWith('fb') ||
-        t === 'fb'
+        t.startsWith('fb')
       );
     }
     if (p === 'instagram') {
@@ -1033,33 +1028,35 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
         t.includes('instagram') ||
         t.includes('insta') ||
         /\big\b/i.test(t) ||
-        t.includes('ig ') ||
-        t.includes(' ig') ||
         t.includes('[ig') ||
         t.includes('(ig') ||
-        t.includes('reels')
+        t.includes('ig-') ||
+        t.includes('ig_') ||
+        t.includes('ig/')
       );
     }
     if (p === 'youtube') {
       return (
         t.includes('youtube') ||
+        t.includes('you tube') ||
         /\byt\b/i.test(t) ||
-        t.includes('yt ') ||
-        t.includes(' yt') ||
         t.includes('[yt') ||
         t.includes('(yt') ||
-        t.includes('shorts')
+        t.includes('yt-') ||
+        t.includes('yt_') ||
+        t.includes('yt/')
       );
     }
     if (p === 'telegram') {
       return (
         t.includes('telegram') ||
+        t.includes('t.me') ||
         /\btg\b/i.test(t) ||
-        t.includes('tg ') ||
-        t.includes(' tg') ||
         t.includes('[tg') ||
         t.includes('(tg') ||
-        t.includes('channel')
+        t.includes('tg-') ||
+        t.includes('tg_') ||
+        t.includes('tg/')
       );
     }
     if (p === 'twitter') {
@@ -1068,17 +1065,46 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
         t.includes('𝕏') ||
         t.includes('x.com') ||
         t.includes('tweet') ||
-        /\bx\b/i.test(t)
+        /^x$/i.test(t.trim()) ||
+        /^x\s*[-–/|:(]/i.test(t.trim()) ||
+        /\(\s*x\s*\)/i.test(t) ||
+        /\bx\s+(?:followers|likes|views|retweets|reposts|comments|impressions|spaces|poll|trends|accounts|services)\b/i.test(t)
       );
     }
     if (p === 'tiktok') {
       return t.includes('tiktok') || t.includes('tik tok') || /\btt\b/i.test(t);
     }
     if (p === 'spotify') {
-      return t.includes('spotify') || t.includes('song') || t.includes('podcast');
+      return t.includes('spotify');
     }
 
     return t.includes(p);
+  };
+
+  // Secondary/contextual aliases only used when no explicit platform name is detected
+  const matchesFallbackAlias = (text: string, p: string): boolean => {
+    const t = text.toLowerCase();
+    if (p === 'instagram') return t.includes('reels');
+    if (p === 'youtube') return t.includes('shorts');
+    return false;
+  };
+
+  const getMatchedPlatformsInText = (text?: string | null): string[] => {
+    if (!text) return [];
+    const explicit = KNOWN_PLATFORMS.filter((p) => matchesRawPlatformToken(text, p));
+    if (explicit.length > 0) return explicit;
+    return KNOWN_PLATFORMS.filter((p) => matchesFallbackAlias(text, p));
+  };
+
+  const isMatchingPlatform = (text?: string | null, platformId?: string | null): boolean => {
+    if (!platformId || platformId === 'All') return true;
+    if (!text) return false;
+    const p = platformId.toLowerCase();
+    const matched = getMatchedPlatformsInText(text);
+    if (matched.length > 0) {
+      return matched.includes(p);
+    }
+    return text.toLowerCase().includes(p);
   };
 
   // Complete list of categories cleanly reflecting active categories and services from the database
@@ -1104,32 +1130,54 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
 
   const isServiceInPlatform = (s: Service, platformId: string): boolean => {
     if (!platformId || platformId === 'All') return true;
-    if (isMatchingPlatform(s.name, platformId)) return true;
-    if (isMatchingPlatform(s.description, platformId)) return true;
-    if (isMatchingPlatform(s.icon, platformId)) return true;
-    if (s.categoryName && isMatchingPlatform(s.categoryName, platformId)) return true;
-    if ((s as any).category_name && isMatchingPlatform((s as any).category_name, platformId)) return true;
-    if ((s as any).category && isMatchingPlatform((s as any).category, platformId)) return true;
-    if ((s as any).categoryIcon && isMatchingPlatform((s as any).categoryIcon, platformId)) return true;
-    if ((s as any).category_icon && isMatchingPlatform((s as any).category_icon, platformId)) return true;
-    const sCatId = s.categoryId ?? (s as any).category_id;
-    if (sCatId !== undefined && sCatId !== null) {
-      const parentCat = allCategories.find(c => String(c.id) === String(sCatId)) ||
-        categories.find(c => String(c.id) === String(sCatId));
-      if (parentCat) {
-        if (isMatchingPlatform(parentCat.name, platformId)) return true;
-        if (isMatchingPlatform(parentCat.icon, platformId)) return true;
-      }
+    const p = platformId.toLowerCase();
+
+    // 1. Check service name & service icon first (prevents mixed categories or descriptions from leaking)
+    const serviceLevelPlatforms = Array.from(
+      new Set([
+        ...getMatchedPlatformsInText(s.name),
+        ...getMatchedPlatformsInText(s.icon),
+      ])
+    );
+    if (serviceLevelPlatforms.length > 0) {
+      return serviceLevelPlatforms.includes(p);
     }
+
+    // 2. If service name has no explicit platform, fall back to its category name & icon
+    const sCatId = s.categoryId ?? (s as any).category_id;
+    const parentCat = (sCatId !== undefined && sCatId !== null)
+      ? (allCategories.find(c => String(c.id) === String(sCatId)) ||
+         categories.find(c => String(c.id) === String(sCatId)))
+      : undefined;
+
+    const catTexts = [
+      s.categoryName,
+      (s as any).category_name,
+      (s as any).category,
+      (s as any).categoryIcon,
+      (s as any).category_icon,
+      parentCat?.name,
+      parentCat?.icon,
+    ].filter(Boolean) as string[];
+
+    const catPlatforms = Array.from(new Set(catTexts.flatMap(t => getMatchedPlatformsInText(t))));
+    if (catPlatforms.length > 0) {
+      return catPlatforms.includes(p);
+    }
+
+    // 3. Last resort: check description
+    if (s.description) {
+      return isMatchingPlatform(s.description, platformId);
+    }
+
     return false;
   };
 
   const isCategoryInPlatform = (c: Category, platformId: string): boolean => {
     if (!platformId || platformId === 'All') return true;
-    if (isMatchingPlatform(c.name, platformId)) return true;
-    if (isMatchingPlatform(c.icon, platformId)) return true;
-    // Category matches if ANY service inside it belongs to this platform!
-    return services.some(s => {
+    const p = platformId.toLowerCase();
+
+    const catServices = services.filter(s => {
       const sCatId = s.categoryId ?? (s as any).category_id;
       const idMatch = sCatId !== undefined && sCatId !== null && String(sCatId) === String(c.id);
       const nameMatch = Boolean(
@@ -1137,8 +1185,16 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
         ((s as any).category_name && c.name && (s as any).category_name.trim().toLowerCase() === c.name.trim().toLowerCase()) ||
         ((s as any).category && c.name && (s as any).category.trim().toLowerCase() === c.name.trim().toLowerCase())
       );
-      return (idMatch || nameMatch) && isServiceInPlatform(s, platformId);
+      return idMatch || nameMatch;
     });
+
+    // If category has services, only show it when at least one service strictly belongs to this platform
+    if (catServices.length > 0) {
+      return catServices.some(s => isServiceInPlatform(s, platformId));
+    }
+
+    // Fallback for empty categories
+    return getMatchedPlatformsInText(c.name).includes(p) || getMatchedPlatformsInText(c.icon).includes(p);
   };
 
   // Memoized Selected Category & Service calculation
@@ -1181,7 +1237,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     return filteredCategories;
   }, [filteredCategories]);
 
-  // Filtered services for new order
+  // Filtered services for new order (strictly restricted to selectedPlatform when a platform is active)
   const availableServices = useMemo(() => {
     if (newOrder.categoryId) {
       const catId = String(newOrder.categoryId);
@@ -1189,13 +1245,10 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
         const sCatId = String(s.categoryId ?? (s as any).category_id ?? '');
         return sCatId === catId;
       });
-      if (catServices.length > 0) {
-        if (selectedPlatform !== 'All') {
-          const platformFiltered = catServices.filter(s => isServiceInPlatform(s, selectedPlatform));
-          if (platformFiltered.length > 0) return platformFiltered;
-        }
-        return catServices;
+      if (selectedPlatform !== 'All') {
+        return catServices.filter(s => isServiceInPlatform(s, selectedPlatform));
       }
+      return catServices;
     }
     if (selectedPlatform !== 'All') {
       return services.filter(s => isServiceInPlatform(s, selectedPlatform));
@@ -1211,11 +1264,14 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     );
   }, [availableServices, serviceSearchQuery]);
 
-  // Quick search matching services & categories above Category step
+  // Quick search matching services & categories above Category step (respects selected platform)
   const matchingQuickServices = useMemo(() => {
     const q = quickSearchQuery.trim().toLowerCase();
     if (!q) return [];
     return services.filter(s => {
+      if (selectedPlatform !== 'All' && !isServiceInPlatform(s, selectedPlatform)) {
+        return false;
+      }
       const cat = categories.find(c => c.id === s.categoryId);
       return (
         s.name.toLowerCase().includes(q) ||
@@ -1223,7 +1279,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
         (cat && cat.name.toLowerCase().includes(q))
       );
     });
-  }, [services, categories, quickSearchQuery]);
+  }, [services, categories, quickSearchQuery, selectedPlatform]);
 
   // Handle Platform selection: auto-selects matching category and service into the form boxes
   const handleSelectPlatform = (platformId: string) => {
@@ -2108,7 +2164,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                   <label className={`block text-[11px] font-extrabold uppercase tracking-wider mb-2.5 ${isDarkMode ? 'text-gray-400' : 'text-stone-500'}`}>
                     Step 1: Choose Platform
                   </label>
-                  <div className="flex sm:flex-wrap items-center gap-2 sm:gap-2.5 overflow-x-auto pb-2 sm:pb-0 scrollbar-none touch-pan-x -mx-1 px-1">
+                  <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
                     {platforms.map((p) => {
                       const PIcon = p.icon;
                       const isSel = selectedPlatform === p.id;
@@ -2119,7 +2175,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                           whileHover={{ scale: 1.05, y: -2 }}
                           whileTap={{ scale: 0.95 }}
                           onClick={() => handleSelectPlatform(p.id)}
-                          className={`relative px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center space-x-2 transition-all cursor-pointer border overflow-hidden group select-none whitespace-nowrap shrink-0 min-h-[42px] ${
+                          className={`relative px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl text-[11px] sm:text-xs font-bold flex items-center space-x-1.5 sm:space-x-2 transition-all cursor-pointer border overflow-hidden group select-none whitespace-nowrap shrink-0 min-h-[38px] sm:min-h-[42px] ${
                             isSel
                               ? `${p.activeBg} border-white/20 text-white shadow-md shadow-red-600/20`
                               : isDarkMode
@@ -2384,6 +2440,8 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                             ? `Select a Category (${filteredCategories.length} available)`
                             : categories.length === 0
                             ? 'Loading Categories...'
+                            : selectedPlatform !== 'All'
+                            ? `No ${selectedPlatform} categories available`
                             : 'Select a Category'}
                         </span>
                       </div>
@@ -2420,7 +2478,11 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                                     <span>Loading categories...</span>
                                   </>
                                 ) : (
-                                  <span>No matching categories found</span>
+                                  <span>
+                                    {selectedPlatform !== 'All'
+                                      ? `No ${selectedPlatform} categories found`
+                                      : 'No matching categories found'}
+                                  </span>
                                 )}
                               </div>
                             ) : (
@@ -2433,7 +2495,9 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                                       onClick={() => {
                                         const catServices = services.filter(s => {
                                           const sCatId = String(s.categoryId ?? (s as any).category_id ?? '');
-                                          return sCatId === String(cat.id);
+                                          const matchesCat = sCatId === String(cat.id);
+                                          const matchesPlat = selectedPlatform === 'All' || isServiceInPlatform(s, selectedPlatform);
+                                          return matchesCat && matchesPlat;
                                         });
                                         const firstSrv = catServices.length > 0 ? catServices[0] : null;
                                         setNewOrder({
