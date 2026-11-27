@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 import * as schema from './schema';
@@ -10,7 +11,7 @@ export function normalizeDatabaseUrl(raw?: string): string | undefined {
   let url = raw.trim();
 
   // 1. Remove bracket placeholders e.g. postgres:[mukulbhatt@123]@... -> postgres:mukulbhatt%40123@...
-  url = url.replace(/:\[([^\]]+)\]@/, (m, p) => ':' + encodeURIComponent(p) + '@');
+  url = url.replace(/:\[([^\]]+)\]@/, (_m, p) => ':' + encodeURIComponent(p) + '@');
 
   // 2. If password contains unescaped special characters (e.g. '@' or '#'), encode it properly
   const match = url.match(/^(postgres(?:ql)?:\/\/[^:]+):([^@]+)@(.+)$/);
@@ -38,14 +39,24 @@ export function normalizeDatabaseUrl(raw?: string): string | undefined {
   return url;
 }
 
+function getRawDatabaseUrl(): string | undefined {
+  return (
+    process.env.DATABASE_URL ||
+    process.env.POSTGRES_URL ||
+    process.env.POSTGRES_PRISMA_URL ||
+    process.env.POSTGRES_URL_NON_POOLING ||
+    process.env.SUPABASE_DB_URL
+  );
+}
+
 // Check if external or Cloud SQL database credentials are provided
 export const isDatabaseConfigured = Boolean(
   (process.env.SQL_HOST && process.env.SQL_HOST !== 'localhost' && process.env.SQL_HOST !== '127.0.0.1') ||
-  process.env.DATABASE_URL ||
-  process.env.POSTGRES_URL
+  (process.env.SQL_HOST && (process.env.SQL_USER || process.env.SQL_ADMIN_USER) && process.env.SQL_DB_NAME) ||
+  getRawDatabaseUrl()
 );
 
-// In-Memory Database Store for robust offline operation / local development
+// In-Memory Database Store for offline / local preview operation
 const now = new Date();
 const defaultSettingsList = [
   { key: 'websiteName', value: 'YouthSMM' },
@@ -123,38 +134,101 @@ export const memoryStore: Record<string, any[]> = {
   refillRequests: [],
 };
 
-function extractSelectedColumns(queryText: string): Array<{ table?: string; col: string }> {
+function normalizeMemoryTableName(rawTable: string): string {
+  const clean = rawTable.replace(/["`\s]/g, '').trim();
+  const map: Record<string, string> = {
+    ticket_messages: 'ticketMessages',
+    activity_logs: 'activityLogs',
+    favorite_services: 'favoriteServices',
+    child_panels: 'childPanels',
+    refill_requests: 'refillRequests',
+  };
+  return map[clean] || clean;
+}
+
+function splitTopLevelCommas(str: string): string[] {
+  const parts: string[] = [];
+  let current = '';
+  let depth = 0;
+  let inSingleQuote = false;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str[i];
+    if (ch === "'" && str[i - 1] !== '\\') {
+      inSingleQuote = !inSingleQuote;
+      current += ch;
+      continue;
+    }
+    if (!inSingleQuote) {
+      if (ch === '(') depth++;
+      else if (ch === ')' && depth > 0) depth--;
+      else if (ch === ',' && depth === 0) {
+        if (current.trim()) parts.push(current.trim());
+        current = '';
+        continue;
+      }
+    }
+    current += ch;
+  }
+  if (current.trim()) parts.push(current.trim());
+  return parts;
+}
+
+interface ParsedSelectCol {
+  raw: string;
+  table?: string;
+  col: string;
+  alias?: string;
+}
+
+function extractSelectedColumns(queryText: string): ParsedSelectCol[] {
   let rawColsStr = '';
-  const selectMatch = queryText.match(/select\s+([\s\S]+?)\s+from/i);
+  const selectMatch = queryText.match(/^\s*select\s+([\s\S]+?)\s+from\s+/i);
   if (selectMatch) {
     rawColsStr = selectMatch[1];
   } else {
-    const returningMatch = queryText.match(/returning\s+([\s\S]+?)(?:$|;)/i);
+    const returningMatch = queryText.match(/\breturning\s+([\s\S]+?)(?:$|;)/i);
     if (returningMatch) {
       rawColsStr = returningMatch[1];
     }
   }
   if (!rawColsStr) return [];
-  const rawCols = rawColsStr.split(',');
+
+  const rawCols = splitTopLevelCommas(rawColsStr);
   return rawCols.map((c) => {
     const trimmed = c.trim();
-    const parts = trimmed.split('.');
-    if (parts.length > 1) {
-      const table = parts[0].replace(/["\s]/g, '');
-      const col = parts[1].replace(/["\s]/g, '');
-      return { table, col };
+    const aliasMatch = trimmed.match(/^(.*?)\s+as\s+"?([a-zA-Z0-9_]+)"?$/i);
+    const expr = aliasMatch ? aliasMatch[1].trim() : trimmed;
+    const alias = aliasMatch ? aliasMatch[2] : undefined;
+
+    // Plain column or table.col reference
+    if (!expr.includes('(') && !expr.includes(' ')) {
+      const parts = expr.split('.');
+      if (parts.length > 1) {
+        const table = parts[0].replace(/["`\s]/g, '');
+        const col = parts[1].replace(/["`\s]/g, '');
+        return { raw: trimmed, table, col, alias };
+      }
+      return { raw: trimmed, col: expr.replace(/["`\s]/g, ''), alias };
     }
-    return { col: trimmed.replace(/["\s]/g, '') };
+
+    return { raw: trimmed, col: alias || expr, alias };
   });
 }
 
 function getValueForCol(r: any, target: { table?: string; col: string }): any {
   const { table, col } = target;
   if (table === 'categories') {
-    if (col === 'name') return r.categoryName || r.category_name || r.name;
-    if (col === 'icon') return r.categoryIcon || r.category_icon || r.icon;
-    if (col === 'id') return r.categoryId || r.category_id || 1;
-    if (col === 'sort_order' || col === 'sortOrder') return r.sortOrder || r.sort_order || 1;
+    if (col === 'name') return r.categoryName ?? r.category_name ?? r.name ?? null;
+    if (col === 'icon') return r.categoryIcon ?? r.category_icon ?? r.icon ?? null;
+    if (col === 'id') return r.categoryId ?? r.category_id ?? 1;
+    if (col === 'sort_order' || col === 'sortOrder') return r.sortOrder ?? r.sort_order ?? 1;
+  }
+  if (table === 'users' && (r.userEmail !== undefined || r.user_email !== undefined || r.userId !== undefined)) {
+    if (col === 'email') return r.userEmail ?? r.user_email ?? r.email ?? null;
+    if (col === 'name') return r.userName ?? r.user_name ?? r.name ?? null;
+  }
+  if (table === 'providers' && r.providerName !== undefined) {
+    if (col === 'name') return r.providerName ?? null;
   }
   if (r[col] !== undefined && r[col] !== null) return r[col];
   const camel = col.replace(/_([a-z])/g, (_, l) => l.toUpperCase());
@@ -164,55 +238,260 @@ function getValueForCol(r: any, target: { table?: string; col: string }): any {
   return null;
 }
 
-// Robust WHERE condition matcher for in-memory SQL execution
-function matchesWhere(row: any, queryText: string, norm: string, params: any[]): boolean {
-  if (!norm.includes('where')) return true;
+function resolveLiteralOrParam(token: string, params: any[]): any {
+  const t = token.trim();
+  const paramMatch = t.match(/^\$(\d+)$/);
+  if (paramMatch) {
+    const idx = parseInt(paramMatch[1], 10) - 1;
+    return idx >= 0 && idx < params.length ? params[idx] : null;
+  }
+  if ((t.startsWith("'") && t.endsWith("'")) || (t.startsWith('"') && t.endsWith('"'))) {
+    return t.slice(1, -1);
+  }
+  if (t.toLowerCase() === 'null') return null;
+  if (t.toLowerCase() === 'true') return true;
+  if (t.toLowerCase() === 'false') return false;
+  const num = Number(t);
+  if (!isNaN(num) && t !== '') return num;
+  return t;
+}
 
-  // 1. Check for IN clause: e.g. "col" in ($1, $2, ...) or table."col" in ($1, $2, ...)
-  const inMatch = queryText.match(/(?:[a-zA-Z0-9_]+\.)?"?([a-zA-Z0-9_]+)"?\s+in\s*\(([^)]+)\)/i);
-  if (inMatch) {
-    const col = inMatch[1];
-    const placeholders = inMatch[2].match(/\$(\d+)/g) || [];
-    const targetValues = new Set(
-      placeholders
-        .map((ph) => {
-          const pIdx = parseInt(ph.slice(1), 10) - 1;
-          return pIdx >= 0 && pIdx < params.length ? params[pIdx] : null;
-        })
-        .filter((v) => v !== null && v !== undefined)
-    );
+function splitTopLevelKeyword(str: string, keyword: 'AND' | 'OR'): string[] {
+  const result: string[] = [];
+  let current = '';
+  let depth = 0;
+  let inSingleQuote = false;
+  const kwLen = keyword.length;
 
-    const val = getValueForCol(row, { col });
-    for (const tv of targetValues) {
-      if (val === tv || String(val) === String(tv) || Number(val) === Number(tv)) {
-        return true;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str[i];
+    if (ch === "'" && str[i - 1] !== '\\') {
+      inSingleQuote = !inSingleQuote;
+      current += ch;
+      continue;
+    }
+    if (!inSingleQuote) {
+      if (ch === '(') depth++;
+      else if (ch === ')' && depth > 0) depth--;
+      else if (depth === 0) {
+        const slice = str.slice(i, i + kwLen).toUpperCase();
+        const prevChar = i === 0 ? ' ' : str[i - 1];
+        const nextChar = i + kwLen >= str.length ? ' ' : str[i + kwLen];
+        if (slice === keyword && /[\s()]/.test(prevChar) && /[\s(]/.test(nextChar)) {
+          if (current.trim()) result.push(current.trim());
+          current = '';
+          i += kwLen - 1;
+          continue;
+        }
       }
     }
-    return false;
+    current += ch;
+  }
+  if (current.trim()) result.push(current.trim());
+  return result;
+}
+
+function compareValues(rowVal: any, targetVal: any, op: string): boolean {
+  if (targetVal instanceof Date || rowVal instanceof Date) {
+    const rTime = rowVal ? new Date(rowVal).getTime() : NaN;
+    const tTime = targetVal ? new Date(targetVal).getTime() : NaN;
+    if (!isNaN(rTime) && !isNaN(tTime)) {
+      if (op === '>=') return rTime >= tTime;
+      if (op === '<=') return rTime <= tTime;
+      if (op === '>') return rTime > tTime;
+      if (op === '<') return rTime < tTime;
+      if (op === '!=' || op === '<>') return rTime !== tTime;
+      return rTime === tTime;
+    }
   }
 
-  // 2. Check for EQUALS clause: e.g. "col" = $1 or table."col" = $1
-  const eqMatch = queryText.match(/(?:[a-zA-Z0-9_]+\.)?"?([a-zA-Z0-9_]+)"?\s*=\s*\$(\d+)/i);
-  if (eqMatch) {
-    const col = eqMatch[1];
-    const pIdx = parseInt(eqMatch[2], 10) - 1;
-    const targetVal = pIdx >= 0 && pIdx < params.length ? params[pIdx] : null;
+  if (op === '=' || op === '!=' || op === '<>') {
+    const eq =
+      rowVal === targetVal ||
+      String(rowVal ?? '') === String(targetVal ?? '') ||
+      (rowVal !== null &&
+        rowVal !== undefined &&
+        targetVal !== null &&
+        targetVal !== undefined &&
+        !isNaN(Number(rowVal)) &&
+        !isNaN(Number(targetVal)) &&
+        Number(rowVal) === Number(targetVal));
+    return op === '=' ? eq : !eq;
+  }
+
+  const rNum = Number(rowVal);
+  const tNum = Number(targetVal);
+  if (!isNaN(rNum) && !isNaN(tNum)) {
+    if (op === '>=') return rNum >= tNum;
+    if (op === '<=') return rNum <= tNum;
+    if (op === '>') return rNum > tNum;
+    if (op === '<') return rNum < tNum;
+  }
+
+  const rStr = String(rowVal ?? '');
+  const tStr = String(targetVal ?? '');
+  if (op === '>=') return rStr >= tStr;
+  if (op === '<=') return rStr <= tStr;
+  if (op === '>') return rStr > tStr;
+  if (op === '<') return rStr < tStr;
+  return false;
+}
+
+function evaluateCondition(row: any, cond: string, params: any[]): boolean {
+  let expr = cond.trim();
+  while (expr.startsWith('(') && expr.endsWith(')')) {
+    // Only strip outer parens if they wrap the whole condition
+    let depth = 0;
+    let wrapsAll = true;
+    for (let i = 0; i < expr.length; i++) {
+      if (expr[i] === '(') depth++;
+      else if (expr[i] === ')') depth--;
+      if (depth === 0 && i < expr.length - 1) {
+        wrapsAll = false;
+        break;
+      }
+    }
+    if (wrapsAll) {
+      expr = expr.slice(1, -1).trim();
+    } else {
+      break;
+    }
+  }
+
+  if (!expr) return true;
+
+  const orParts = splitTopLevelKeyword(expr, 'OR');
+  if (orParts.length > 1) {
+    return orParts.some((part) => evaluateCondition(row, part, params));
+  }
+
+  const andParts = splitTopLevelKeyword(expr, 'AND');
+  if (andParts.length > 1) {
+    return andParts.every((part) => evaluateCondition(row, part, params));
+  }
+
+  // LOWER("col") = val
+  const lowerEqMatch = expr.match(/^lower\s*\(\s*(?:[a-zA-Z0-9_]+\.)?"?([a-zA-Z0-9_]+)"?\s*\)\s*(=|!=|<>|in)\s*(.+)$/i);
+  if (lowerEqMatch) {
+    const col = lowerEqMatch[1];
+    const op = lowerEqMatch[2].toLowerCase();
+    const rhs = lowerEqMatch[3].trim();
+    const rowVal = String(getValueForCol(row, { col }) ?? '').toLowerCase();
+    if (op === 'in') {
+      const inner = rhs.replace(/^\(|\)$/g, '');
+      const vals = splitTopLevelCommas(inner).map((v) => String(resolveLiteralOrParam(v, params) ?? '').toLowerCase());
+      return vals.includes(rowVal);
+    }
+    const targetVal = String(resolveLiteralOrParam(rhs, params) ?? '').toLowerCase();
+    return op === '=' ? rowVal === targetVal : rowVal !== targetVal;
+  }
+
+  // col IS NULL / IS NOT NULL
+  const isNullMatch = expr.match(/^(?:[a-zA-Z0-9_]+\.)?"?([a-zA-Z0-9_]+)"?\s+is\s+(not\s+)?null$/i);
+  if (isNullMatch) {
+    const col = isNullMatch[1];
+    const isNot = Boolean(isNullMatch[2]);
     const val = getValueForCol(row, { col });
-    return val === targetVal || String(val) === String(targetVal) || Number(val) === Number(targetVal);
+    const empty = val === null || val === undefined || val === '';
+    return isNot ? !empty : empty;
   }
 
-  // 3. Simple email or status match
-  if (norm.includes('email') && params.length > 0) {
-    const emailVal = String(params[0] || '').toLowerCase().trim();
-    return String(row.email || '').toLowerCase().trim() === emailVal;
+  // col NOT IN (...) / col IN (...)
+  const inMatch = expr.match(/^(?:[a-zA-Z0-9_]+\.)?"?([a-zA-Z0-9_]+)"?\s+(not\s+)?in\s*\(([^)]+)\)$/i);
+  if (inMatch) {
+    const col = inMatch[1];
+    const isNot = Boolean(inMatch[2]);
+    const tokens = splitTopLevelCommas(inMatch[3]);
+    const targetValues = tokens.map((t) => resolveLiteralOrParam(t, params));
+    const val = getValueForCol(row, { col });
+    const matched = targetValues.some((tv) => compareValues(val, tv, '='));
+    return isNot ? !matched : matched;
+  }
+
+  // col op value (=, !=, <>, >=, <=, >, <)
+  const cmpMatch = expr.match(/^(?:[a-zA-Z0-9_]+\.)?"?([a-zA-Z0-9_]+)"?\s*(>=|<=|<>|!=|=|>|<)\s*(.+)$/i);
+  if (cmpMatch) {
+    const col = cmpMatch[1];
+    const op = cmpMatch[2];
+    const rhs = cmpMatch[3].trim();
+    const targetVal = resolveLiteralOrParam(rhs, params);
+    const val = getValueForCol(row, { col });
+    return compareValues(val, targetVal, op);
   }
 
   return true;
 }
 
+// Robust WHERE condition matcher for in-memory SQL execution
+function matchesWhere(row: any, queryText: string, norm: string, params: any[]): boolean {
+  if (!norm.includes(' where ')) return true;
+  const whereMatch = queryText.match(/\bwhere\s+([\s\S]+?)(?:\s+group\s+by\b|\s+order\s+by\b|\s+limit\b|\s+offset\b|\s+returning\b|$)/i);
+  if (!whereMatch) return true;
+  return evaluateCondition(row, whereMatch[1], params);
+}
+
+function evaluateAggregateExpr(rows: any[], expr: string, params: any[]): any {
+  const clean = expr.trim();
+  const norm = clean.toLowerCase();
+
+  // COUNT(*)
+  if (/^count\s*\(\s*\*\s*\)$/i.test(norm)) {
+    return rows.length;
+  }
+
+  // COALESCE(SUM(...), 0) or SUM(...)
+  const sumInnerMatch = clean.match(/^(?:coalesce\s*\(\s*)?sum\s*\(\s*([\s\S]+?)\s*\)\s*(?:,\s*0\s*\))?$/i);
+  if (sumInnerMatch) {
+    const inner = sumInnerMatch[1].trim();
+
+    // CASE WHEN <cond> THEN <val> ELSE <fallback> END
+    const caseMatch = inner.match(/^case\s+when\s+([\s\S]+?)\s+then\s+([\s\S]+?)\s+else\s+([\s\S]+?)\s+end$/i);
+    if (caseMatch) {
+      const condExpr = caseMatch[1].trim();
+      const thenExpr = caseMatch[2].trim();
+      const elseExpr = caseMatch[3].trim();
+      let total = 0;
+      for (const row of rows) {
+        const chosenExpr = evaluateCondition(row, condExpr, params) ? thenExpr : elseExpr;
+        const colRefMatch = chosenExpr.match(/^(?:[a-zA-Z0-9_]+\.)?"?([a-zA-Z0-9_]+)"?$/);
+        let val: any;
+        if (colRefMatch && isNaN(Number(chosenExpr)) && !chosenExpr.startsWith('$') && !chosenExpr.startsWith("'")) {
+          val = getValueForCol(row, { col: colRefMatch[1] });
+        } else {
+          val = resolveLiteralOrParam(chosenExpr, params);
+        }
+        total += Number(val) || 0;
+      }
+      return total;
+    }
+
+    // Simple column sum: sum("charge")
+    const colMatch = inner.match(/^(?:[a-zA-Z0-9_]+\.)?"?([a-zA-Z0-9_]+)"?$/);
+    if (colMatch) {
+      const col = colMatch[1];
+      let total = 0;
+      for (const row of rows) {
+        total += Number(getValueForCol(row, { col })) || 0;
+      }
+      return total;
+    }
+  }
+
+  // COALESCE("col", 'default')
+  const coalesceMatch = clean.match(/^coalesce\s*\(\s*(?:[a-zA-Z0-9_]+\.)?"?([a-zA-Z0-9_]+)"?\s*,\s*(.+?)\s*\)$/i);
+  if (coalesceMatch) {
+    const col = coalesceMatch[1];
+    const fallback = resolveLiteralOrParam(coalesceMatch[2], params);
+    const val = rows[0] ? getValueForCol(rows[0], { col }) : null;
+    return val ?? fallback;
+  }
+
+  return null;
+}
+
 // Function to apply SET updates to a record
 function applySetClause(record: any, queryText: string, params: any[]) {
-  const setMatch = queryText.match(/set\s+(.*?)(?:\s+where|$)/i);
+  const setMatch = queryText.match(/set\s+(.*?)(?:\s+where|\s+returning|$)/i);
   if (setMatch) {
     const setClause = setMatch[1];
     const regex = /"?([a-zA-Z0-9_]+)"?\s*=\s*(?:\$(\d+)|([^\s,]+))/g;
@@ -261,93 +540,215 @@ export function executeInMemoryQuery(queryText: string, params: any[] = [], isAr
     let rows: any[] = [];
 
     if (norm.includes('from "settings"') || norm.includes('from settings')) {
-      if (norm.includes('where') && norm.includes('key')) {
-        const targetKey = String(params[0] || '').trim();
-        rows = memoryStore.settings.filter((s) => s.key === targetKey);
-      } else {
-        rows = [...memoryStore.settings];
+      rows = [...memoryStore.settings];
+      if (norm.includes(' where ')) {
+        rows = rows.filter((s) => matchesWhere(s, queryText, norm, params));
       }
     } else if (norm.includes('from "orders"') || norm.includes('from orders')) {
-      rows = [...memoryStore.orders];
+      rows = memoryStore.orders.map((o) => {
+        const u = memoryStore.users.find((usr) => usr.id === (o.userId ?? o.user_id));
+        return {
+          ...o,
+          userEmail: u?.email ?? o.userEmail ?? null,
+          user_email: u?.email ?? o.user_email ?? null,
+          userName: u?.name ?? o.userName ?? null,
+          user_name: u?.name ?? o.user_name ?? null,
+        };
+      });
 
-      // Handle query for pending undispatched orders
-      if (norm.includes('where') && norm.includes('is null') && norm.includes('provider_order_id')) {
+      if (norm.includes(' where ') && norm.includes('is null') && norm.includes('provider_order_id') && !norm.includes(' and ')) {
         const targetStatus = String(params[0] || 'pending').toLowerCase();
         rows = rows.filter(
           (o) =>
-            (!o.providerOrderId || o.providerOrderId === '' || !o.provider_order_id || o.provider_order_id === '') &&
+            (!o.providerOrderId && !o.provider_order_id) &&
             String(o.status || '').toLowerCase() === targetStatus
         );
-      } else if (norm.includes('where')) {
+      } else if (norm.includes(' where ')) {
         rows = rows.filter((o) => matchesWhere(o, queryText, norm, params));
-      }
-
-      // Handle limit
-      const limitMatch = norm.match(/limit\s+\$?(\d+)/);
-      if (limitMatch) {
-        const limitNum = parseInt(limitMatch[1], 10) || 50;
-        rows = rows.slice(0, limitNum);
       }
     } else if (norm.includes('from "services"') || norm.includes('from services')) {
       rows = memoryStore.services.map((s) => {
         const cat = memoryStore.categories.find((c) => c.id === (s.categoryId || s.category_id));
+        const prov = memoryStore.providers.find((p) => p.id === (s.providerId || s.provider_id));
         return {
           ...s,
           categoryName: cat?.name || s.categoryName || 'General',
           category_name: cat?.name || s.categoryName || 'General',
           categoryIcon: cat?.icon || s.categoryIcon || 'globe',
           category_icon: cat?.icon || s.categoryIcon || 'globe',
+          providerName: prov?.name || s.providerName || null,
         };
       });
-      if (norm.includes('where')) {
+      if (norm.includes(' where ')) {
         rows = rows.filter((s) => matchesWhere(s, queryText, norm, params));
       }
     } else if (norm.includes('from "categories"') || norm.includes('from categories')) {
       rows = memoryStore.categories ? [...memoryStore.categories] : [];
-      if (norm.includes('where')) {
+      if (norm.includes(' where ')) {
         rows = rows.filter((c) => matchesWhere(c, queryText, norm, params));
       }
     } else if (norm.includes('from "users"') || norm.includes('from users')) {
       rows = [...memoryStore.users];
-      if (norm.includes('where')) {
+      if (norm.includes(' where ')) {
         rows = rows.filter((u) => matchesWhere(u, queryText, norm, params));
+      }
+    } else if (norm.includes('from "payments"') || norm.includes('from payments')) {
+      rows = memoryStore.payments.map((p) => {
+        const u = memoryStore.users.find((usr) => usr.id === (p.userId ?? p.user_id));
+        return {
+          ...p,
+          userEmail: u?.email ?? p.userEmail ?? null,
+          user_email: u?.email ?? p.user_email ?? null,
+          userName: u?.name ?? p.userName ?? null,
+          user_name: u?.name ?? p.user_name ?? null,
+        };
+      });
+      if (norm.includes(' where ')) {
+        rows = rows.filter((p) => matchesWhere(p, queryText, norm, params));
       }
     } else if (norm.includes('from "providers"') || norm.includes('from providers')) {
       rows = [...memoryStore.providers];
-    } else if (norm.includes('from "payments"') || norm.includes('from payments')) {
-      rows = [...memoryStore.payments];
+      if (norm.includes(' where ')) {
+        rows = rows.filter((p) => matchesWhere(p, queryText, norm, params));
+      }
     } else if (norm.includes('from "tickets"') || norm.includes('from tickets')) {
       rows = [...memoryStore.tickets];
+      if (norm.includes(' where ')) {
+        rows = rows.filter((t) => matchesWhere(t, queryText, norm, params));
+      }
     } else if (norm.includes('from "ticket_messages"') || norm.includes('from ticket_messages')) {
       rows = [...memoryStore.ticketMessages];
+      if (norm.includes(' where ')) {
+        rows = rows.filter((tm) => matchesWhere(tm, queryText, norm, params));
+      }
     } else if (norm.includes('from "appointments"') || norm.includes('from appointments')) {
       rows = [...memoryStore.appointments];
+      if (norm.includes(' where ')) {
+        rows = rows.filter((a) => matchesWhere(a, queryText, norm, params));
+      }
     } else {
-      // General fallback table
-      const match = norm.match(/from\s+"?([a-zA-Z0-9_]+)"?/);
-      const tableName = match ? match[1] : '';
+      const match = norm.match(/\bfrom\s+"?([a-zA-Z0-9_]+)"?/);
+      const tableName = match ? normalizeMemoryTableName(match[1]) : '';
       rows = memoryStore[tableName] ? [...memoryStore[tableName]] : [];
+      if (norm.includes(' where ')) {
+        rows = rows.filter((r) => matchesWhere(r, queryText, norm, params));
+      }
+    }
+
+    // Handle ORDER BY (basic)
+    const orderMatch = queryText.match(/\border\s+by\s+(?:[a-zA-Z0-9_]+\.)?"?([a-zA-Z0-9_]+)"?\s*(asc|desc)?/i);
+    if (orderMatch) {
+      const orderCol = orderMatch[1];
+      const isDesc = (orderMatch[2] || 'asc').toLowerCase() === 'desc';
+      rows.sort((a, b) => {
+        const va = getValueForCol(a, { col: orderCol });
+        const vb = getValueForCol(b, { col: orderCol });
+        if (va === vb) return 0;
+        if (va === null || va === undefined) return 1;
+        if (vb === null || vb === undefined) return -1;
+        const cmp = va > vb ? 1 : -1;
+        return isDesc ? -cmp : cmp;
+      });
     }
 
     const selectedCols = extractSelectedColumns(queryText);
+    const hasAggregate = /\b(count|sum|avg|min|max)\s*\(/i.test(queryText.split(/\bfrom\b/i)[0] || '');
+    const groupByMatch = queryText.match(/\bgroup\s+by\s+(?:[a-zA-Z0-9_]+\.)?"?([a-zA-Z0-9_]+)"?/i);
+
     let outputRows: any[];
-    if (isArrayMode) {
-      if (selectedCols.length > 0) {
-        outputRows = rows.map((r) => selectedCols.map((c) => getValueForCol(r, c)));
-      } else {
-        outputRows = rows.map((r) => Object.values(r));
+
+    if (groupByMatch) {
+      const groupCol = groupByMatch[1];
+      const groups = new Map<any, any[]>();
+      for (const r of rows) {
+        const key = getValueForCol(r, { col: groupCol });
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key)!.push(r);
       }
-    } else {
-      if (selectedCols.length > 0) {
-        outputRows = rows.map((r) => {
+
+      const groupedResults: any[] = [];
+      for (const [groupKey, groupRows] of groups.entries()) {
+        if (isArrayMode) {
+          groupedResults.push(
+            selectedCols.map((c) => {
+              const expr = c.raw.replace(/\s+as\s+"?[a-zA-Z0-9_]+"?$/i, '').trim();
+              if (/\b(count|sum|coalesce)\s*\(/i.test(expr)) {
+                return evaluateAggregateExpr(groupRows, expr, params);
+              }
+              return c.col === groupCol ? groupKey : getValueForCol(groupRows[0], c);
+            })
+          );
+        } else {
           const obj: any = {};
           selectedCols.forEach((c) => {
-            obj[c.col] = getValueForCol(r, c);
+            const expr = c.raw.replace(/\s+as\s+"?[a-zA-Z0-9_]+"?$/i, '').trim();
+            if (/\b(count|sum|coalesce)\s*\(/i.test(expr)) {
+              obj[c.col] = evaluateAggregateExpr(groupRows, expr, params);
+            } else {
+              obj[c.col] = c.col === groupCol ? groupKey : getValueForCol(groupRows[0], c);
+            }
           });
-          return obj;
-        });
+          groupedResults.push(obj);
+        }
+      }
+      outputRows = groupedResults;
+    } else if (hasAggregate) {
+      if (isArrayMode) {
+        outputRows = [
+          selectedCols.map((c) => {
+            const expr = c.raw.replace(/\s+as\s+"?[a-zA-Z0-9_]+"?$/i, '').trim();
+            if (/\b(count|sum|coalesce)\s*\(/i.test(expr)) {
+              return evaluateAggregateExpr(rows, expr, params);
+            }
+            return rows[0] ? getValueForCol(rows[0], c) : null;
+          }),
+        ];
       } else {
-        outputRows = rows;
+        const obj: any = {};
+        selectedCols.forEach((c) => {
+          const expr = c.raw.replace(/\s+as\s+"?[a-zA-Z0-9_]+"?$/i, '').trim();
+          if (/\b(count|sum|coalesce)\s*\(/i.test(expr)) {
+            obj[c.col] = evaluateAggregateExpr(rows, expr, params);
+          } else {
+            obj[c.col] = rows[0] ? getValueForCol(rows[0], c) : null;
+          }
+        });
+        outputRows = [obj];
+      }
+    } else {
+      // Handle LIMIT / OFFSET
+      const offsetMatch = norm.match(/\boffset\s+\$?(\d+)/);
+      if (offsetMatch) {
+        const offsetNum = parseInt(offsetMatch[1], 10) || 0;
+        rows = rows.slice(offsetNum);
+      }
+      const limitMatch = norm.match(/\blimit\s+\$?(\d+)/);
+      if (limitMatch) {
+        const limitParamMatch = queryText.match(/\blimit\s+\$(\d+)/i);
+        const limitNum = limitParamMatch
+          ? Number(params[parseInt(limitParamMatch[1], 10) - 1]) || 50
+          : parseInt(limitMatch[1], 10) || 50;
+        rows = rows.slice(0, limitNum);
+      }
+
+      if (isArrayMode) {
+        if (selectedCols.length > 0) {
+          outputRows = rows.map((r) => selectedCols.map((c) => getValueForCol(r, c)));
+        } else {
+          outputRows = rows.map((r) => Object.values(r));
+        }
+      } else {
+        if (selectedCols.length > 0) {
+          outputRows = rows.map((r) => {
+            const obj: any = {};
+            selectedCols.forEach((c) => {
+              obj[c.col] = getValueForCol(r, c);
+            });
+            return obj;
+          });
+        } else {
+          outputRows = rows;
+        }
       }
     }
 
@@ -362,7 +763,7 @@ export function executeInMemoryQuery(queryText: string, params: any[] = [], isAr
   // 2. INSERT QUERIES
   if (command === 'INSERT') {
     const tableMatch = norm.match(/into\s+"?([a-zA-Z0-9_]+)"?/);
-    const tableName = tableMatch ? tableMatch[1] : 'records';
+    const tableName = tableMatch ? normalizeMemoryTableName(tableMatch[1]) : 'records';
     const insertMatch = queryText.match(/into\s+"?([a-zA-Z0-9_]+)"?\s*\(([^)]+)\)\s*values\s*\(([^)]+)\)/i);
 
     const record: any = { id: nextEntityId++ };
@@ -380,6 +781,11 @@ export function executeInMemoryQuery(queryText: string, params: any[] = [], isAr
           }
         } else if (valToken === 'default' && col === 'id') {
           // Keep existing generated record.id
+        } else if (valToken && valToken !== 'default') {
+          const literal = resolveLiteralOrParam(valToken, params);
+          record[col] = literal;
+          const camel = col.replace(/_([a-z])/g, (_, l) => l.toUpperCase());
+          record[camel] = literal;
         }
       });
     } else {
@@ -403,7 +809,6 @@ export function executeInMemoryQuery(queryText: string, params: any[] = [], isAr
       memoryStore[tableName] = [];
     }
 
-    // Special handling for settings insert/upsert
     if (tableName === 'settings' && record.key) {
       const existingIdx = memoryStore.settings.findIndex((s) => s.key === record.key);
       if (existingIdx >= 0) {
@@ -450,10 +855,10 @@ export function executeInMemoryQuery(queryText: string, params: any[] = [], isAr
   // 3. UPDATE QUERIES
   if (command === 'UPDATE') {
     const tableMatch = norm.match(/update\s+"?([a-zA-Z0-9_]+)"?/);
-    const tableName = tableMatch ? tableMatch[1] : '';
+    const tableName = tableMatch ? normalizeMemoryTableName(tableMatch[1]) : '';
     const tableData = memoryStore[tableName] || [];
 
-    let updatedRecords: any[] = [];
+    const updatedRecords: any[] = [];
     if (tableName === 'settings' && norm.includes('where') && norm.includes('key')) {
       const targetKey = String(params[params.length - 1] || '').trim();
       const idx = tableData.findIndex((s) => s.key === targetKey);
@@ -518,12 +923,11 @@ export function executeInMemoryQuery(queryText: string, params: any[] = [], isAr
   // 4. DELETE QUERIES
   if (command === 'DELETE') {
     const tableMatch = norm.match(/from\s+"?([a-zA-Z0-9_]+)"?/);
-    const tableName = tableMatch ? tableMatch[1] : '';
+    const tableName = tableMatch ? normalizeMemoryTableName(tableMatch[1]) : '';
     let deletedCount = 0;
 
     if (memoryStore[tableName]) {
-      if (!norm.includes('where')) {
-        // Clear entire table!
+      if (!norm.includes(' where ')) {
         deletedCount = memoryStore[tableName].length;
         memoryStore[tableName] = [];
       } else {
@@ -552,11 +956,66 @@ export function executeInMemoryQuery(queryText: string, params: any[] = [], isAr
 }
 
 let dbOfflineWarned = false;
+let schemaMigrationPromise: Promise<void> | null = null;
+let schemaMigrated = false;
+
+export const dbRuntimeStatus = {
+  mode: 'memory' as 'postgres' | 'cloudsql' | 'memory' | 'fallback',
+  configured: isDatabaseConfigured,
+  lastError: null as string | null,
+};
+
+// Safely ensure any columns/tables added in updates exist on existing PostgreSQL databases
+export async function ensureSchemaReady(rawQueryFn: (sql: string) => Promise<any>): Promise<void> {
+  if (schemaMigrated) return;
+  if (schemaMigrationPromise) return schemaMigrationPromise;
+
+  schemaMigrationPromise = (async () => {
+    const statements = [
+      `CREATE TABLE IF NOT EXISTS users (id SERIAL PRIMARY KEY, uid TEXT NOT NULL UNIQUE, email TEXT NOT NULL UNIQUE, name TEXT, role TEXT NOT NULL DEFAULT 'user', balance DOUBLE PRECISION NOT NULL DEFAULT 0.0, status TEXT NOT NULL DEFAULT 'active', custom_rate DOUBLE PRECISION NOT NULL DEFAULT 1.0, custom_provider_url TEXT, custom_provider_key TEXT, api_key TEXT, password TEXT, last_login_at TIMESTAMP, last_ip TEXT, created_at TIMESTAMP NOT NULL DEFAULT NOW())`,
+      `ALTER TABLE users ADD COLUMN IF NOT EXISTS custom_rate DOUBLE PRECISION NOT NULL DEFAULT 1.0`,
+      `ALTER TABLE users ADD COLUMN IF NOT EXISTS custom_provider_url TEXT`,
+      `ALTER TABLE users ADD COLUMN IF NOT EXISTS custom_provider_key TEXT`,
+      `ALTER TABLE users ADD COLUMN IF NOT EXISTS api_key TEXT`,
+      `ALTER TABLE users ADD COLUMN IF NOT EXISTS password TEXT`,
+      `ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMP`,
+      `ALTER TABLE users ADD COLUMN IF NOT EXISTS last_ip TEXT`,
+      `CREATE TABLE IF NOT EXISTS providers (id SERIAL PRIMARY KEY, name TEXT NOT NULL, api_url TEXT NOT NULL, api_key TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active', balance DOUBLE PRECISION NOT NULL DEFAULT 0.0, created_at TIMESTAMP NOT NULL DEFAULT NOW())`,
+      `ALTER TABLE providers ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active'`,
+      `ALTER TABLE providers ADD COLUMN IF NOT EXISTS balance DOUBLE PRECISION NOT NULL DEFAULT 0.0`,
+      `CREATE TABLE IF NOT EXISTS categories (id SERIAL PRIMARY KEY, name TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active', sort_order INTEGER NOT NULL DEFAULT 0, icon TEXT, created_at TIMESTAMP NOT NULL DEFAULT NOW())`,
+      `ALTER TABLE categories ADD COLUMN IF NOT EXISTS icon TEXT`,
+      `CREATE TABLE IF NOT EXISTS services (id SERIAL PRIMARY KEY, category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE, name TEXT NOT NULL, description TEXT, price_per_thousand DOUBLE PRECISION NOT NULL, min_amount INTEGER NOT NULL DEFAULT 10, max_amount INTEGER NOT NULL DEFAULT 10000, status TEXT NOT NULL DEFAULT 'active', provider_id INTEGER REFERENCES providers(id) ON DELETE SET NULL, provider_service_id TEXT, icon TEXT, created_at TIMESTAMP NOT NULL DEFAULT NOW())`,
+      `ALTER TABLE services ADD COLUMN IF NOT EXISTS icon TEXT`,
+      `CREATE TABLE IF NOT EXISTS orders (id SERIAL PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, service_id INTEGER REFERENCES services(id) ON DELETE SET NULL, service_name TEXT, link TEXT NOT NULL, quantity INTEGER NOT NULL, charge DOUBLE PRECISION NOT NULL, status TEXT NOT NULL DEFAULT 'pending', start_count INTEGER NOT NULL DEFAULT 0, remains INTEGER NOT NULL DEFAULT 0, provider_order_id TEXT, refill_status TEXT NOT NULL DEFAULT 'none', created_at TIMESTAMP NOT NULL DEFAULT NOW())`,
+      `ALTER TABLE orders ADD COLUMN IF NOT EXISTS service_name TEXT`,
+      `ALTER TABLE orders ADD COLUMN IF NOT EXISTS refill_status TEXT NOT NULL DEFAULT 'none'`,
+      `CREATE TABLE IF NOT EXISTS payments (id SERIAL PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, amount DOUBLE PRECISION NOT NULL, payment_method TEXT NOT NULL, transaction_id TEXT UNIQUE, status TEXT NOT NULL DEFAULT 'pending', created_at TIMESTAMP NOT NULL DEFAULT NOW())`,
+      `ALTER TABLE payments ADD COLUMN IF NOT EXISTS payment_method TEXT DEFAULT 'UPI'`,
+      `ALTER TABLE payments ADD COLUMN IF NOT EXISTS transaction_id TEXT`,
+      `CREATE TABLE IF NOT EXISTS settings (id SERIAL PRIMARY KEY, key TEXT NOT NULL UNIQUE, value TEXT NOT NULL, created_at TIMESTAMP NOT NULL DEFAULT NOW(), updated_at TIMESTAMP NOT NULL DEFAULT NOW())`,
+    ];
+
+    try {
+      for (const stmt of statements) {
+        await rawQueryFn(stmt).catch(() => {});
+      }
+      schemaMigrated = true;
+    } catch (err: any) {
+      console.warn('[DB Schema] Auto-migration notice:', err?.message || err);
+    } finally {
+      schemaMigrationPromise = null;
+    }
+  })();
+
+  return schemaMigrationPromise;
+}
 
 // Function to create a connection pool supporting Cloud SQL (SQL_*), DATABASE_URL, or in-memory fallback
 export const createPool = () => {
   // If no external database credentials provided, return lightweight in-memory pool immediately
   if (!isDatabaseConfigured) {
+    dbRuntimeStatus.mode = 'memory';
     console.log('[DB Pool] No external DATABASE_URL or Cloud SQL credentials configured. Operating with in-memory database store.');
     const mockPool: any = {
       query: async (queryConfig: any, values?: any[]) => {
@@ -584,8 +1043,9 @@ export const createPool = () => {
     return mockPool;
   }
 
-  // 1. Cloud SQL
-  if (process.env.SQL_HOST && (process.env.SQL_USER || process.env.SQL_ADMIN_USER) && (process.env.SQL_PASSWORD || process.env.SQL_ADMIN_PASSWORD)) {
+  // 1. Cloud SQL or explicit SQL_HOST/SQL_USER
+  if (process.env.SQL_HOST && (process.env.SQL_USER || process.env.SQL_ADMIN_USER)) {
+    dbRuntimeStatus.mode = 'cloudsql';
     const user = process.env.SQL_USER || process.env.SQL_ADMIN_USER || 'ai_studio_app_user';
     const password = process.env.SQL_PASSWORD || process.env.SQL_ADMIN_PASSWORD || '';
     const host = process.env.SQL_HOST;
@@ -609,15 +1069,17 @@ export const createPool = () => {
     return realPool;
   }
 
-  // 2. DATABASE_URL or POSTGRES_URL
-  const rawUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+  // 2. DATABASE_URL / POSTGRES_URL
+  const rawUrl = getRawDatabaseUrl();
   const connectionString = normalizeDatabaseUrl(rawUrl);
 
   if (connectionString) {
+    dbRuntimeStatus.mode = 'postgres';
     const isLocalhost = connectionString.includes('localhost') || connectionString.includes('127.0.0.1');
+    const disableSsl = connectionString.includes('sslmode=disable');
     const realPool = new Pool({
       connectionString,
-      ssl: isLocalhost ? false : { rejectUnauthorized: false },
+      ssl: isLocalhost || disableSsl ? false : { rejectUnauthorized: false },
       connectionTimeoutMillis: 10000,
       max: 10,
       idleTimeoutMillis: 30000,
@@ -627,6 +1089,7 @@ export const createPool = () => {
   }
 
   // Fallback to local pool wrapped with in-memory fallback
+  dbRuntimeStatus.mode = 'postgres';
   const realPool = new Pool({
     host: process.env.SQL_HOST || 'localhost',
     port: parseInt(process.env.SQL_PORT || '5432', 10),
@@ -642,20 +1105,33 @@ export const createPool = () => {
   return realPool;
 };
 
-// Intercept pool queries so that if external DB is offline or refused, in-memory store serves the request cleanly
+// Intercept pool queries so schema drift auto-heals and unreachable DBs fall back cleanly
 function wrapPoolWithInMemoryFallback(poolInstance: any) {
   poolInstance.on('error', (err: any) => {
+    dbRuntimeStatus.lastError = err?.message || String(err);
     if (!dbOfflineWarned) {
       dbOfflineWarned = true;
       console.warn('[DB Pool] External database connection event note:', err?.message || err);
     }
   });
 
-  const originalQuery = poolInstance.query;
+  const originalQuery = poolInstance.query.bind(poolInstance);
   poolInstance.query = (async function (this: any, ...args: any[]) {
     try {
-      return await originalQuery.apply(this, args as any);
+      const result = await originalQuery(...args);
+      if (dbRuntimeStatus.mode === 'fallback') {
+        dbRuntimeStatus.mode = 'postgres';
+        dbRuntimeStatus.lastError = null;
+      }
+      return result;
     } catch (err: any) {
+      // Auto-heal missing column / missing table after code updates
+      if ((err?.code === '42703' || err?.code === '42P01') && !schemaMigrated) {
+        console.warn(`[DB Schema] Detected missing table/column (${err?.message}). Running auto-migration and retrying query...`);
+        await ensureSchemaReady((stmt) => originalQuery(stmt));
+        return await originalQuery(...args);
+      }
+
       const isConnectionError =
         err?.code === 'ECONNREFUSED' ||
         err?.code === 'ENOTFOUND' ||
@@ -666,6 +1142,8 @@ function wrapPoolWithInMemoryFallback(poolInstance: any) {
         err?.message?.includes('Client has encountered a connection error');
 
       if (isConnectionError) {
+        dbRuntimeStatus.mode = 'fallback';
+        dbRuntimeStatus.lastError = err?.message || String(err);
         if (!dbOfflineWarned) {
           dbOfflineWarned = true;
           console.warn(`[DB Pool] Database is unreachable (${err?.code || err?.message}). Seamlessly serving request via in-memory database store.`);
@@ -681,10 +1159,10 @@ function wrapPoolWithInMemoryFallback(poolInstance: any) {
     }
   } as any);
 
-  const originalConnect = poolInstance.connect;
+  const originalConnect = poolInstance.connect.bind(poolInstance);
   poolInstance.connect = (async function (this: any, ...args: any[]) {
     try {
-      return await originalConnect.apply(this, args as any);
+      return await originalConnect(...args);
     } catch (err: any) {
       const isConnectionError =
         err?.code === 'ECONNREFUSED' ||
@@ -693,6 +1171,8 @@ function wrapPoolWithInMemoryFallback(poolInstance: any) {
         err?.message?.includes('ECONNREFUSED');
 
       if (isConnectionError) {
+        dbRuntimeStatus.mode = 'fallback';
+        dbRuntimeStatus.lastError = err?.message || String(err);
         if (!dbOfflineWarned) {
           dbOfflineWarned = true;
           console.warn(`[DB Pool] Database connection refused. Using in-memory client session.`);
@@ -711,6 +1191,11 @@ function wrapPoolWithInMemoryFallback(poolInstance: any) {
 
 // Create singleton pool instance
 const pool = createPool();
+
+// Run non-blocking schema check if an external database is configured
+if (isDatabaseConfigured) {
+  ensureSchemaReady((stmt) => pool.query(stmt)).catch(() => {});
+}
 
 // Initialize Drizzle with the pool and schema
 export const db = drizzle(pool, { schema });

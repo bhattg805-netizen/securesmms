@@ -19,6 +19,7 @@ import {
   Settings,
   Wallet
 } from 'lucide-react';
+import { getApiUrl } from '../lib/api.ts';
 
 interface BharatPePaymentsLedgerProps {
   token: string;
@@ -51,14 +52,15 @@ export const BharatPePaymentsLedger: React.FC<BharatPePaymentsLedgerProps> = ({
     if (!token) return;
     setLoading(true);
     try {
-      const res = await fetch('/api/admin/payments', {
+      const res = await fetch(getApiUrl('/api/admin/payments'), {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
         const data = await res.json();
         setPayments(Array.isArray(data) ? data : []);
       } else {
-        showError('Failed to load BharatPe payment records.');
+        const errData = await res.json().catch(() => ({}));
+        showError(errData.error || 'Failed to load BharatPe payment records.');
       }
     } catch (err) {
       console.error('Failed to fetch payments:', err);

@@ -1,13 +1,10 @@
+import "dotenv/config";
 import express from "express";
 import path from "path";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import compression from "compression";
 import { createServer as createViteServer } from "vite";
-import * as dotenv from "dotenv";
-
-// Load environment variables
-dotenv.config();
 
 import apiRouter from './src/server/api';
 import { sitemapHandler, robotsHandler } from './src/server/sitemap';

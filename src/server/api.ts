@@ -4900,8 +4900,8 @@ router.get('/admin/stats', requireAdmin, async (req: AuthRequest, res) => {
         activeSpent: sql<number>`COALESCE(sum(CASE WHEN ${orders.status} NOT IN ('cancelled', 'refunded') THEN ${orders.charge} ELSE 0 END), 0)`,
       }).from(orders),
       db.select({
-        total: sql<number>`COALESCE(sum(CASE WHEN ${payments.paymentMethod} != 'Refund' THEN ${payments.amount} ELSE 0 END), 0)`,
-      }).from(payments).where(eq(payments.status, 'completed')),
+        total: sql<number>`COALESCE(sum(CASE WHEN COALESCE(${payments.paymentMethod}, '') != 'Refund' THEN ${payments.amount} ELSE 0 END), 0)`,
+      }).from(payments).where(sql`LOWER(${payments.status}) IN ('completed', 'success')`),
       db.select({
         count: sql<number>`count(*)`,
         todayRevenue: sql<number>`COALESCE(sum(CASE WHEN ${orders.status} NOT IN ('cancelled', 'refunded') THEN ${orders.charge} ELSE 0 END), 0)`,
@@ -4911,9 +4911,9 @@ router.get('/admin/stats', requireAdmin, async (req: AuthRequest, res) => {
       )),
       db.select({
         count: sql<number>`count(*)`,
-        todayDeposits: sql<number>`COALESCE(sum(CASE WHEN ${payments.paymentMethod} != 'Refund' THEN ${payments.amount} ELSE 0 END), 0)`,
+        todayDeposits: sql<number>`COALESCE(sum(CASE WHEN COALESCE(${payments.paymentMethod}, '') != 'Refund' THEN ${payments.amount} ELSE 0 END), 0)`,
       }).from(payments).where(and(
-        eq(payments.status, 'completed'),
+        sql`LOWER(${payments.status}) IN ('completed', 'success')`,
         ne(payments.paymentMethod, 'Refund'),
         gte(payments.createdAt, startOfTodayUtc),
         lt(payments.createdAt, endOfTodayUtc)
@@ -4925,7 +4925,7 @@ router.get('/admin/stats', requireAdmin, async (req: AuthRequest, res) => {
       db.select({
         count: sql<number>`count(*)`,
         totalPendingAmount: sql<number>`COALESCE(sum(${payments.amount}), 0)`,
-      }).from(payments).where(eq(payments.status, 'pending')),
+      }).from(payments).where(sql`LOWER(${payments.status}) = 'pending'`),
     ]);
 
     res.json({
@@ -4997,8 +4997,8 @@ router.get('/admin/users', requireAdmin, async (req: AuthRequest, res) => {
     const userDeposits = await db
       .select({
         userId: payments.userId,
-        totalDeposited: sql<number>`COALESCE(SUM(CASE WHEN ${payments.status} = 'completed' AND ${payments.paymentMethod} != 'Refund' THEN ${payments.amount} ELSE 0 END), 0)`,
-        todayDeposited: sql<number>`COALESCE(SUM(CASE WHEN ${payments.status} = 'completed' AND ${payments.paymentMethod} != 'Refund' AND ${payments.createdAt} >= ${startOfTodayUtc} AND ${payments.createdAt} < ${endOfTodayUtc} THEN ${payments.amount} ELSE 0 END), 0)`,
+        totalDeposited: sql<number>`COALESCE(SUM(CASE WHEN LOWER(${payments.status}) IN ('completed', 'success') AND COALESCE(${payments.paymentMethod}, '') != 'Refund' THEN ${payments.amount} ELSE 0 END), 0)`,
+        todayDeposited: sql<number>`COALESCE(SUM(CASE WHEN LOWER(${payments.status}) IN ('completed', 'success') AND COALESCE(${payments.paymentMethod}, '') != 'Refund' AND ${payments.createdAt} >= ${startOfTodayUtc} AND ${payments.createdAt} < ${endOfTodayUtc} THEN ${payments.amount} ELSE 0 END), 0)`,
       })
       .from(payments)
       .groupBy(payments.userId);
@@ -5014,7 +5014,10 @@ router.get('/admin/users', requireAdmin, async (req: AuthRequest, res) => {
     });
 
     // Filter out corrupted/raw JWT tokens that may have been created by legacy sessions
-    const realUsers = list.filter((u) => !u.email.startsWith('eyj') && u.email !== 'undefined');
+    const realUsers = list.filter((u) => {
+      const emailStr = String(u.email || '').toLowerCase();
+      return !emailStr.startsWith('eyj') && emailStr !== 'undefined';
+    });
 
     const enrichedList = realUsers.map((u) => {
       const stats = spentMap.get(Number(u.id)) || { totalSpent: 0, activeSpent: 0, ordersCount: 0, activeOrdersCount: 0, todaySpent: 0, todayOrdersCount: 0 };
@@ -5832,6 +5835,7 @@ router.get('/admin/providers', requireAdmin, async (req: AuthRequest, res) => {
     
     res.json(secureList);
   } catch (error) {
+    console.error('Failed to retrieve API providers:', error);
     res.status(500).json({ error: 'Failed to retrieve API providers.' });
   }
 });

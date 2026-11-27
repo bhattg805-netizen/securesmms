@@ -1,9 +1,7 @@
+import "dotenv/config";
 import express from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
-import * as dotenv from "dotenv";
-
-dotenv.config();
 
 import apiRouter from './api';
 

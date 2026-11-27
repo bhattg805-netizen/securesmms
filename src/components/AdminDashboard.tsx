@@ -75,6 +75,7 @@ import {
 import { User, Category, Service, Order, Ticket as TicketType, Coupon, Announcement, ActivityLog, Appointment } from '../types.ts';
 import { AnimatedLogo } from './AnimatedLogo.tsx';
 import { PRESET_ICONS, getCategoryIcon } from '../lib/icons.tsx';
+import { getApiUrl } from '../lib/api.ts';
 import { BharatPePaymentsLedger } from './BharatPePaymentsLedger.tsx';
 import { PaymentSettingsManager } from './PaymentSettingsManager.tsx';
 import { PromoBannerManager } from './PromoBannerManager.tsx';
@@ -675,22 +676,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
     if (!token) return;
     try {
       setStatsLoading(true);
-      const res = await fetch('/api/admin/stats', {
+      const res = await fetch(getApiUrl('/api/admin/stats'), {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
         const data = await res.json();
         setStats(data);
         setLastStatsRefresh(new Date());
+      } else {
+        const errData = await res.json().catch(() => ({}));
+        showError(errData.error || `Failed to load dashboard stats (${res.status}).`);
       }
     } catch (err) {
       console.error('Failed to fetch admin stats:', err);
+      showError('Network error while loading dashboard stats.');
     } finally {
       setStatsLoading(false);
     }
   };
 
   useEffect(() => {
+    if (!token) return;
     fetchAdminData();
   }, [token, activeTab]);
 
@@ -709,7 +715,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
     if (activeTab === 'orders' && token) {
       const interval = setInterval(() => {
         const headers = { Authorization: `Bearer ${token}` };
-        fetch('/api/admin/orders', { headers })
+        fetch(getApiUrl('/api/admin/orders'), { headers })
           .then(res => res.ok ? res.json() : null)
           .then(data => {
             if (data) setOrdersList(data);
@@ -722,52 +728,88 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
   }, [activeTab, token]);
 
   const fetchAdminData = async () => {
+    if (!token) return;
     try {
       const headers = { Authorization: `Bearer ${token}` };
 
       if (activeTab === 'stats') {
-        await fetchStats();
+        await Promise.all([
+          fetchStats(),
+          fetch(getApiUrl('/api/admin/users'), { headers })
+            .then(async (r) => {
+              if (r.ok) {
+                const data = await r.json();
+                if (Array.isArray(data)) setUsersList(data);
+              }
+            })
+            .catch(() => {}),
+          fetch(getApiUrl('/api/admin/providers'), { headers })
+            .then(async (r) => {
+              if (r.ok) {
+                const data = await r.json();
+                if (Array.isArray(data)) setProvidersList(data);
+              }
+            })
+            .catch(() => {}),
+        ]);
       } else if (activeTab === 'appointments') {
         await fetchAdminAppointments();
       } else if (activeTab === 'users') {
-        const res = await fetch('/api/admin/users', { headers });
-        if (res.ok) setUsersList(await res.json());
+        const res = await fetch(getApiUrl('/api/admin/users'), { headers });
+        if (res.ok) {
+          const data = await res.json();
+          setUsersList(Array.isArray(data) ? data : []);
+        } else {
+          const errData = await res.json().catch(() => ({}));
+          showError(errData.error || `Failed to load registered users (${res.status}).`);
+        }
       } else if (activeTab === 'orders') {
-        const res = await fetch('/api/admin/orders', { headers });
-        if (res.ok) setOrdersList(await res.json());
+        const res = await fetch(getApiUrl('/api/admin/orders'), { headers });
+        if (res.ok) {
+          setOrdersList(await res.json());
+        } else {
+          const errData = await res.json().catch(() => ({}));
+          showError(errData.error || `Failed to load orders (${res.status}).`);
+        }
         fetchCronStatus();
       } else if (activeTab === 'providers') {
-        const res = await fetch('/api/admin/providers', { headers });
-        if (res.ok) setProvidersList(await res.json());
+        const res = await fetch(getApiUrl('/api/admin/providers'), { headers });
+        if (res.ok) {
+          const data = await res.json();
+          setProvidersList(Array.isArray(data) ? data : []);
+        } else {
+          const errData = await res.json().catch(() => ({}));
+          showError(errData.error || `Failed to load API providers (${res.status}).`);
+        }
         fetchCronStatus();
       } else if (activeTab === 'services') {
         const [catRes, srvRes, provRes] = await Promise.all([
-          fetch('/api/user/categories', { headers }),
-          fetch('/api/admin/services', { headers }), // Fetch COMPLETE admin catalog (with SMM credentials)
-          fetch('/api/admin/providers', { headers }), // Fetch SMM providers list for selectors
+          fetch(getApiUrl('/api/user/categories'), { headers }),
+          fetch(getApiUrl('/api/admin/services'), { headers }), // Fetch COMPLETE admin catalog (with SMM credentials)
+          fetch(getApiUrl('/api/admin/providers'), { headers }), // Fetch SMM providers list for selectors
         ]);
         if (catRes.ok) setCategories(await catRes.json());
         if (srvRes.ok) setServices(await srvRes.json());
         if (provRes.ok) setProvidersList(await provRes.json());
       } else if (activeTab === 'coupons') {
-        const res = await fetch('/api/admin/coupons', { headers });
+        const res = await fetch(getApiUrl('/api/admin/coupons'), { headers });
         if (res.ok) setCoupons(await res.json());
       } else if (activeTab === 'tickets') {
-        const res = await fetch('/api/admin/tickets', { headers });
+        const res = await fetch(getApiUrl('/api/admin/tickets'), { headers });
         if (res.ok) setTickets(await res.json());
       } else if (activeTab === 'logs') {
-        const res = await fetch('/api/admin/logs', { headers });
+        const res = await fetch(getApiUrl('/api/admin/logs'), { headers });
         if (res.ok) setLogs(await res.json());
       } else if (activeTab === 'child-panels') {
-        const res = await fetch('/api/admin/child-panels', { headers });
+        const res = await fetch(getApiUrl('/api/admin/child-panels'), { headers });
         if (res.ok) setChildPanels(await res.json());
       } else if (activeTab === 'refills') {
-        const res = await fetch('/api/admin/refill-requests', { headers });
+        const res = await fetch(getApiUrl('/api/admin/refill-requests'), { headers });
         if (res.ok) setRefills(await res.json());
       } else if (activeTab === 'blogs') {
         await fetchBlogs();
       } else if (activeTab === 'settings') {
-        const settingsRes = await fetch('/api/admin/settings', { headers });
+        const settingsRes = await fetch(getApiUrl('/api/admin/settings'), { headers });
         if (settingsRes.ok) {
           const data = await settingsRes.json();
           setPanelSettings((prev: any) => ({ ...prev, ...data }));
@@ -775,6 +817,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
       }
     } catch (err) {
       console.error(err);
+      showError('Error refreshing admin dashboard data.');
     }
   };
 
@@ -2144,7 +2187,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
 
   // Filtering
   const filteredUsers = usersList.filter(u =>
-    u.email.toLowerCase().includes(userSearch.toLowerCase()) ||
+    (u.email || '').toLowerCase().includes(userSearch.toLowerCase()) ||
     (u.name && u.name.toLowerCase().includes(userSearch.toLowerCase()))
   );
 
@@ -2163,7 +2206,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
     // Search query Filter
     return (
       (o.serviceName && o.serviceName.toLowerCase().includes(orderSearch.toLowerCase())) ||
-      o.link.toLowerCase().includes(orderSearch.toLowerCase()) ||
+      (o.link || '').toLowerCase().includes(orderSearch.toLowerCase()) ||
       (o.userEmail && o.userEmail.toLowerCase().includes(orderSearch.toLowerCase()))
     );
   });

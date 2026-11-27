@@ -1,13 +1,17 @@
+import 'dotenv/config';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
-
-const SUPABASE_URL = process.env.SUPABASE_URL || 'https://esyfiidahljvwjqcvskg.supabase.co';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY || 'sb_publishable_l5cOYgVLDVI2ZgJ3D8O_Yw_7tVanuWj';
 
 let supabaseServerClient: SupabaseClient | null = null;
 
 export function getSupabaseServer(): SupabaseClient {
   if (!supabaseServerClient) {
-    supabaseServerClient = createClient(SUPABASE_URL, SUPABASE_KEY, {
+    const supabaseUrl = process.env.SUPABASE_URL || 'https://esyfiidahljvwjqcvskg.supabase.co';
+    const supabaseKey =
+      process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      process.env.SUPABASE_KEY ||
+      'sb_publishable_l5cOYgVLDVI2ZgJ3D8O_Yw_7tVanuWj';
+
+    supabaseServerClient = createClient(supabaseUrl, supabaseKey, {
       auth: {
         persistSession: false,
         autoRefreshToken: false,
