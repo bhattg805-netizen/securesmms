@@ -357,7 +357,6 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
   const serviceDropdownRef = React.useRef<HTMLDivElement>(null);
   const quickSearchRef = React.useRef<HTMLDivElement>(null);
   const isSubmittingOrderRef = React.useRef(false);
-  const isAnyOrderDropdownOpen = isCategoryDropdownOpen || isServiceDropdownOpen || isQuickSearchOpen;
 
   // Close dropdowns on Escape key
   useEffect(() => {
@@ -4857,29 +4856,27 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
         </div>
       </nav>
 
-      {/* Floating Left Side WhatsApp Support Button & Right Side AI ChatBot (hidden while order dropdowns are open) */}
-      <div className={isAnyOrderDropdownOpen ? 'opacity-0 invisible pointer-events-none transition-all duration-150' : 'transition-all duration-150'}>
-        <WhatsAppSupportButton
-          phoneNumber={publicSettings.whatsappNumber || '8795005604'}
-          isDarkMode={isDarkMode}
-          websiteName={publicSettings.websiteName || 'YouthSMM'}
-          userName={user.username || user.name || 'User'}
-        />
+      {/* Floating Left Side WhatsApp Support Button */}
+      <WhatsAppSupportButton
+        phoneNumber={publicSettings.whatsappNumber || '8795005604'}
+        isDarkMode={isDarkMode}
+        websiteName={publicSettings.websiteName || 'YouthSMM'}
+        userName={user.username || user.name || 'User'}
+      />
 
-        {/* Floating YouthSMM AI Chat Assistant */}
-        <AiChatBot
-          isEmbedded={false}
-          userId={user.id}
-          userName={user.username || user.name || 'User'}
-          isDarkMode={isDarkMode}
-          latestOrderId={orders && orders.length > 0 ? orders[0].id : undefined}
-          onNavigateTab={(tab) => setActiveTab(tab)}
-          whatsappNumber={publicSettings.whatsappNumber || '8795005604'}
-          telegramUsername={publicSettings.telegramUsername || '@securesmmtursted'}
-          telegramChannel={publicSettings.telegramChannel || 'https://t.me/securesmmtursted'}
-          websiteName={publicSettings.websiteName || 'YouthSMM'}
-        />
-      </div>
+      {/* Floating YouthSMM AI Chat Assistant */}
+      <AiChatBot
+        isEmbedded={false}
+        userId={user.id}
+        userName={user.username || user.name || 'User'}
+        isDarkMode={isDarkMode}
+        latestOrderId={orders && orders.length > 0 ? orders[0].id : undefined}
+        onNavigateTab={(tab) => setActiveTab(tab)}
+        whatsappNumber={publicSettings.whatsappNumber || '8795005604'}
+        telegramUsername={publicSettings.telegramUsername || '@securesmmtursted'}
+        telegramChannel={publicSettings.telegramChannel || 'https://t.me/securesmmtursted'}
+        websiteName={publicSettings.websiteName || 'YouthSMM'}
+      />
     </div>
   );
 };
