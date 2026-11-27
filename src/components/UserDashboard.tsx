@@ -82,7 +82,7 @@ import {
 import { AiChatBot } from './AiChatBot.tsx';
 import { WhatsAppSupportButton } from './WhatsAppSupportButton.tsx';
 import { AddFundsSection } from './AddFundsSection.tsx';
-import { fetchPublicSettings, getApiUrl } from '../lib/api.ts';
+import { fetchPublicSettings, getApiUrl, prefetchUserCatalog } from '../lib/api.ts';
 import { getServiceSpeedAndTiming } from '../utils/serviceTiming.ts';
 
 interface UserDashboardProps {
@@ -128,6 +128,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     }
     return [];
   });
+  const [catalogLoading, setCatalogLoading] = useState<boolean>(false);
   const [orders, setOrders] = useState<Order[]>([]);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [tickets, setTickets] = useState<TicketType[]>([]);
@@ -433,7 +434,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     window.addEventListener('storage', handleUpdate);
 
     const handleCatalogUpdate = () => {
-      fetchDashboardData();
+      loadCatalogFast(true);
     };
     window.addEventListener('youthsmm_catalog_updated', handleCatalogUpdate);
 
@@ -450,7 +451,35 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     setCustomProviderKey(user.customProviderKey || '');
   }, [user]);
 
-  // Initial Data Fetch
+  const loadCatalogFast = useCallback(async (force = false) => {
+    const authToken =
+      token ||
+      localStorage.getItem('smm_auth_token') ||
+      localStorage.getItem('youthsmm_token') ||
+      localStorage.getItem('auth_token') ||
+      '';
+    if (!authToken) return;
+
+    if (categories.length === 0 || services.length === 0) {
+      setCatalogLoading(true);
+    }
+    try {
+      const result = await prefetchUserCatalog(authToken, { force });
+      if (result) {
+        if (Array.isArray(result.categories)) setCategories(result.categories);
+        if (Array.isArray(result.services)) setServices(result.services);
+      }
+    } finally {
+      setCatalogLoading(false);
+    }
+  }, [token]);
+
+  // Immediately load categories + services on mount so they appear right away
+  useEffect(() => {
+    loadCatalogFast(false);
+  }, [loadCatalogFast]);
+
+  // Tab Data Fetch
   useEffect(() => {
     fetchDashboardData();
   }, [token, activeTab]);
@@ -526,38 +555,10 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
       const authToken = token || localStorage.getItem('smm_auth_token') || localStorage.getItem('youthsmm_token') || localStorage.getItem('auth_token') || '';
       const headers = { Authorization: `Bearer ${authToken}` };
 
-      // Fast-load categories and services immediately & independently for sub-50ms appearance
-      const loadCatalogFast = () => {
-        fetch('/api/user/categories', { headers, cache: 'no-store' })
-          .then(async res => {
-            if (res.ok) {
-              const data = await safeJson(res);
-              if (Array.isArray(data)) {
-                setCategories(data);
-                try { localStorage.setItem('youthsmm_cached_categories', JSON.stringify(data)); } catch (_) {}
-              }
-            }
-          })
-          .catch(e => console.warn('Catalog categories fetch error:', e));
-
-        fetch('/api/user/services', { headers, cache: 'no-store' })
-          .then(async res => {
-            if (res.ok) {
-              const data = await safeJson(res);
-              if (Array.isArray(data)) {
-                setServices(data);
-                try {
-                  localStorage.removeItem('youthsmm_cached_services');
-                  localStorage.setItem('youthsmm_cached_services_v2', JSON.stringify(data));
-                } catch (_) {}
-              }
-            }
-          })
-          .catch(e => console.warn('Catalog services fetch error:', e));
-      };
-
       if (activeTab === 'new-order' || activeTab === 'mass-order') {
-        loadCatalogFast();
+        if (categories.length === 0 || services.length === 0) {
+          loadCatalogFast(false);
+        }
 
         // Background non-blocking fetch for secondary widgets
         fetch('/api/user/announcements', { headers })
@@ -579,7 +580,9 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
         const res = await fetch('/api/user/tickets', { headers });
         if (res.ok) setTickets(await safeJson(res));
       } else if (activeTab === 'services') {
-        loadCatalogFast();
+        if (categories.length === 0 || services.length === 0) {
+          loadCatalogFast(false);
+        }
         fetch('/api/user/favorites', { headers })
           .then(async r => { if (r.ok) setFavorites(await safeJson(r)); })
           .catch(() => {});
@@ -1475,7 +1478,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
   const currentTabObj = navItems.find(n => n.id === activeTab) || navItems[0];
 
   return (
-    <div className={`min-h-screen ${isDarkMode ? 'bg-[#101010] text-gray-100' : 'bg-[#FAF7EE] text-stone-800'} flex flex-col font-sans selection:bg-[#FF3030] selection:text-white transition-colors duration-200`}>
+    <div className={`min-h-screen ${isDarkMode ? 'user-panel-dark bg-[#101010] text-gray-100' : 'user-panel-cream bg-[#FAF7EE] text-stone-900'} flex flex-col font-sans antialiased selection:bg-[#FF3030] selection:text-white transition-colors duration-200`}>
       {/* ========================================================================= */}
       {/* 1. TOP HEADER BAR */}
       {/* ========================================================================= */}
@@ -1788,7 +1791,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
               BALANCE
             </div>
 
-            <div className="text-3xl font-black font-sans tracking-tight mt-1">
+            <div className="text-2xl sm:text-[26px] font-extrabold font-sans tabular-nums tracking-tight mt-1">
               {formatAmount(user.balance)}
             </div>
 
@@ -1910,25 +1913,25 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
         {/* ========================================================================= */}
         {/* 2B. MAIN CONTENT AREA */}
         {/* ========================================================================= */}
-        <main className="flex-1 min-w-0 flex flex-col space-y-6">
+        <main className="flex-1 min-w-0 w-full flex flex-col space-y-4 sm:space-y-6">
           {/* Notification / Error / Success Alerts */}
           {errorMsg && (
             <div className="p-4 rounded-2xl bg-red-50 border border-red-200 text-red-700 flex items-center justify-between text-xs font-bold shadow-xs">
-              <div className="flex items-center space-x-2">
+              <div className="flex items-center space-x-2 min-w-0">
                 <AlertCircle className="w-4 h-4 text-red-600 flex-shrink-0" />
-                <span>{errorMsg}</span>
+                <span className="min-w-0 break-words">{errorMsg}</span>
               </div>
-              <button onClick={() => setErrorMsg('')} className="text-red-500 hover:text-red-700">✕</button>
+              <button onClick={() => setErrorMsg('')} className="text-red-500 hover:text-red-700 shrink-0 ml-2">✕</button>
             </div>
           )}
 
           {successMsg && (
             <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-between text-xs font-bold shadow-xs">
-              <div className="flex items-center space-x-2">
+              <div className="flex items-center space-x-2 min-w-0">
                 <ShieldCheck className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-                <span>{successMsg}</span>
+                <span className="min-w-0 break-words">{successMsg}</span>
               </div>
-              <button onClick={() => setSuccessMsg('')} className="text-emerald-500 hover:text-emerald-700">✕</button>
+              <button onClick={() => setSuccessMsg('')} className="text-emerald-500 hover:text-emerald-700 shrink-0 ml-2">✕</button>
             </div>
           )}
 
@@ -1936,7 +1939,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
           {/* TOP PROMOTIONAL BANNER: MULTI-BANNER CAROUSEL (Supports Admin Add & Edit) */}
           {/* ========================================================================= */}
           {showPromoBanner && activePromoBanners.length > 0 && currentPromoBanner && (
-            <div className={`bg-gradient-to-r ${getBannerGradient(currentPromoBanner.theme)} text-white rounded-3xl p-4 sm:p-5 shadow-md relative overflow-hidden flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 transition-all duration-300`}>
+            <div className={`bg-gradient-to-r ${getBannerGradient(currentPromoBanner.theme)} text-white rounded-3xl p-3.5 sm:p-5 shadow-md relative overflow-hidden flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4 transition-all duration-300`}>
               {/* Carousel Left Navigation button */}
               {activePromoBanners.length > 1 && (
                 <button 
@@ -1948,23 +1951,23 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                 </button>
               )}
 
-              <div className="flex items-center space-x-4 pl-0 lg:pl-6 min-w-0">
+              <div className="flex items-center space-x-3 sm:space-x-4 pl-0 lg:pl-6 min-w-0 w-full sm:w-auto">
                 {/* Banner Icon */}
-                <div className="w-12 h-12 rounded-2xl bg-white/20 border border-white/30 flex items-center justify-center text-amber-300 flex-shrink-0 shadow-inner">
+                <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-white/20 border border-white/30 flex items-center justify-center text-amber-300 flex-shrink-0 shadow-inner">
                   {renderBannerIconItem(currentPromoBanner.icon)}
                 </div>
 
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   {currentPromoBanner.badge && (
                     <div className="text-[10px] font-extrabold uppercase tracking-widest text-purple-200 truncate">
                       {currentPromoBanner.badge}
                     </div>
                   )}
-                  <div className="text-lg sm:text-xl font-black text-white tracking-tight mt-0.5 truncate">
+                  <div className="text-base sm:text-xl font-black text-white tracking-tight mt-0.5 line-clamp-2 sm:truncate">
                     {currentPromoBanner.title}
                   </div>
                   {currentPromoBanner.subtitle && (
-                    <div className="text-xs text-white/90 font-medium mt-0.5 truncate max-w-xl">
+                    <div className="text-xs text-white/90 font-medium mt-0.5 line-clamp-2 sm:truncate max-w-xl">
                       {currentPromoBanner.subtitle}
                     </div>
                   )}
@@ -2022,79 +2025,79 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
           )}
 
           {/* ========================================================================= */}
-          {/* UNIFIED GREETING & 4 STAT METRICS HEADER (YouthSMM Bold Red Branding) */}
+          {/* UNIFIED GREETING & 4 STAT METRICS HEADER (Compact & Crisp on All Screens) */}
           {/* ========================================================================= */}
-          <div className={`${isDarkMode ? 'bg-[#1C1C1C] border border-[#292929] text-white shadow-xl shadow-black/40' : 'bg-white border border-[#EAE3D2] text-stone-900 shadow-sm'} rounded-3xl p-5 sm:p-6 lg:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-6 transition-all`}>
-            {/* Left: Greeting & Notice */}
+          <div className={`${isDarkMode ? 'bg-[#1C1C1C] border border-[#292929] text-white shadow-xl shadow-black/40' : 'bg-white border border-[#EAE3D2] text-stone-900 shadow-sm'} rounded-2xl sm:rounded-3xl p-3 sm:p-4 lg:px-5 lg:py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4 transition-all`}>
+            {/* Left: Compact Greeting & Notice */}
             <div className="flex-1 min-w-0">
-              <h1 className="text-2xl sm:text-[28px] font-extrabold tracking-tight leading-snug">
-                <div className={isDarkMode ? 'text-white' : 'text-stone-900'}>{getGreeting().text},</div>
-                <div className="text-[#FF3030] truncate">{user.name || user.email}</div>
+              <h1 className="text-[17px] sm:text-xl lg:text-[21px] font-extrabold tracking-tight leading-snug flex flex-wrap items-baseline gap-x-1.5">
+                <span className={isDarkMode ? 'text-white' : 'text-stone-900'}>{getGreeting().text},</span>
+                <span className="text-[#FF3030] truncate max-w-full">{user.name || user.email}</span>
               </h1>
-              <p className={`text-xs sm:text-sm font-medium mt-2 leading-relaxed max-w-xl ${isDarkMode ? 'text-gray-400' : 'text-stone-600'}`}>
+              <p className={`text-[11px] sm:text-xs font-medium mt-1 leading-snug max-w-lg ${isDarkMode ? 'text-gray-300' : 'text-stone-600'}`}>
                 {publicSettings.greetingNotice || `Place a new order in a few taps — orders delivered on ${publicSettings.websiteName || 'YouthSMM'} | Main SMM Provider.`}
               </p>
             </div>
 
-            {/* Right: 4 Stat Metric Cards in compact grid / row with bold theme colors */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 flex-shrink-0">
+            {/* Right: 4 Compact Stat Metric Cards */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5 w-full lg:w-auto flex-shrink-0">
               {/* 1. BALANCE */}
-              <div className={`${isDarkMode ? 'bg-[#141414] border border-[#262626] hover:border-[#FF3030]/40' : 'bg-[#FAF7EE] border border-[#EAE3D2] hover:shadow-xs'} rounded-2xl p-3.5 sm:p-4 min-w-[115px] sm:min-w-[125px] flex flex-col justify-between transition-all shadow-xs`}>
-                <div className="w-8 h-8 rounded-xl bg-[#FF3030] text-white flex items-center justify-center shadow-md shadow-red-950/40">
-                  <Wallet className="w-4 h-4" />
+              <div className={`${isDarkMode ? 'bg-[#141414] border border-[#262626] hover:border-[#FF3030]/40' : 'bg-[#FAF7EE] border border-[#EAE3D2] hover:shadow-xs'} rounded-xl sm:rounded-2xl p-2.5 sm:p-3 min-w-0 lg:min-w-[104px] xl:min-w-[112px] flex flex-col justify-between transition-all shadow-xs`}>
+                <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-[#FF3030] text-white flex items-center justify-center shadow-sm shadow-red-950/30">
+                  <Wallet className="w-3.5 h-3.5" />
                 </div>
-                <div className="mt-3">
-                  <div className="text-[10px] font-extrabold uppercase tracking-wider text-gray-400">
+                <div className="mt-1.5 sm:mt-2 min-w-0">
+                  <div className={`text-[10px] font-bold uppercase tracking-wider truncate ${isDarkMode ? 'text-gray-300' : 'text-stone-600'}`}>
                     BALANCE
                   </div>
-                  <div className={`text-base sm:text-lg font-black mt-0.5 tracking-tight font-mono ${isDarkMode ? 'text-white' : 'text-stone-900'}`}>
+                  <div className={`text-[13px] sm:text-sm lg:text-[15px] font-extrabold mt-0.5 tracking-tight tabular-nums truncate ${isDarkMode ? 'text-white' : 'text-stone-900'}`}>
                     {formatAmount(user.balance)}
                   </div>
                 </div>
               </div>
 
               {/* 2. TOTAL ORDERS */}
-              <div className={`${isDarkMode ? 'bg-[#141414] border border-[#262626] hover:border-[#FF3030]/40' : 'bg-[#FAF7EE] border border-[#EAE3D2] hover:shadow-xs'} rounded-2xl p-3.5 sm:p-4 min-w-[115px] sm:min-w-[125px] flex flex-col justify-between transition-all shadow-xs`}>
-                <div className="w-8 h-8 rounded-xl bg-blue-500 text-white flex items-center justify-center shadow-xs">
-                  <List className="w-4 h-4" />
+              <div className={`${isDarkMode ? 'bg-[#141414] border border-[#262626] hover:border-[#FF3030]/40' : 'bg-[#FAF7EE] border border-[#EAE3D2] hover:shadow-xs'} rounded-xl sm:rounded-2xl p-2.5 sm:p-3 min-w-0 lg:min-w-[104px] xl:min-w-[112px] flex flex-col justify-between transition-all shadow-xs`}>
+                <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-blue-500 text-white flex items-center justify-center shadow-xs">
+                  <List className="w-3.5 h-3.5" />
                 </div>
-                <div className="mt-3">
-                  <div className="text-[10px] font-extrabold uppercase tracking-wider text-gray-400">
+                <div className="mt-1.5 sm:mt-2 min-w-0">
+                  <div className={`text-[10px] font-bold uppercase tracking-wider truncate ${isDarkMode ? 'text-gray-300' : 'text-stone-600'}`}>
                     TOTAL ORDERS
                   </div>
-                  <div className={`text-base sm:text-lg font-black mt-0.5 tracking-tight font-mono ${isDarkMode ? 'text-white' : 'text-stone-900'}`}>
+                  <div className={`text-[13px] sm:text-sm lg:text-[15px] font-extrabold mt-0.5 tracking-tight tabular-nums truncate ${isDarkMode ? 'text-white' : 'text-stone-900'}`}>
                     {totalOrdersCount}
                   </div>
                 </div>
               </div>
 
               {/* 3. TOTAL SPENT */}
-              <div className={`${isDarkMode ? 'bg-[#141414] border border-[#262626] hover:border-[#FF3030]/40' : 'bg-[#FAF7EE] border border-[#EAE3D2] hover:shadow-xs'} rounded-2xl p-3.5 sm:p-4 min-w-[115px] sm:min-w-[125px] flex flex-col justify-between transition-all shadow-xs`}>
-                <div className="w-8 h-8 rounded-xl bg-emerald-500 text-white flex items-center justify-center shadow-xs">
-                  <TrendingUp className="w-4 h-4" />
+              <div className={`${isDarkMode ? 'bg-[#141414] border border-[#262626] hover:border-[#FF3030]/40' : 'bg-[#FAF7EE] border border-[#EAE3D2] hover:shadow-xs'} rounded-xl sm:rounded-2xl p-2.5 sm:p-3 min-w-0 lg:min-w-[104px] xl:min-w-[112px] flex flex-col justify-between transition-all shadow-xs`}>
+                <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-emerald-500 text-white flex items-center justify-center shadow-xs">
+                  <TrendingUp className="w-3.5 h-3.5" />
                 </div>
-                <div className="mt-3">
-                  <div className="text-[10px] font-extrabold uppercase tracking-wider text-gray-400">
+                <div className="mt-1.5 sm:mt-2 min-w-0">
+                  <div className={`text-[10px] font-bold uppercase tracking-wider truncate ${isDarkMode ? 'text-gray-300' : 'text-stone-600'}`}>
                     TOTAL SPENT
                   </div>
-                  <div className={`text-base sm:text-lg font-black mt-0.5 tracking-tight font-mono ${isDarkMode ? 'text-white' : 'text-stone-900'}`}>
+                  <div className={`text-[13px] sm:text-sm lg:text-[15px] font-extrabold mt-0.5 tracking-tight tabular-nums truncate ${isDarkMode ? 'text-white' : 'text-stone-900'}`}>
                     {totalSpentFormatted}
                   </div>
                 </div>
               </div>
 
               {/* 4. LEVEL */}
-              <div className={`${isDarkMode ? 'bg-[#141414] border border-[#262626] hover:border-[#FF3030]/40' : 'bg-[#FAF7EE] border border-[#EAE3D2] hover:shadow-xs'} rounded-2xl p-3.5 sm:p-4 min-w-[115px] sm:min-w-[125px] flex flex-col justify-between transition-all shadow-xs`}>
-                <div className="w-8 h-8 rounded-xl bg-amber-500 text-white flex items-center justify-center shadow-xs">
-                  <Award className="w-4 h-4" />
+              <div className={`${isDarkMode ? 'bg-[#141414] border border-[#262626] hover:border-[#FF3030]/40' : 'bg-[#FAF7EE] border border-[#EAE3D2] hover:shadow-xs'} rounded-xl sm:rounded-2xl p-2.5 sm:p-3 min-w-0 lg:min-w-[104px] xl:min-w-[112px] flex flex-col justify-between transition-all shadow-xs`}>
+                <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-amber-500 text-white flex items-center justify-center shadow-xs">
+                  <Award className="w-3.5 h-3.5" />
                 </div>
-                <div className="mt-3">
-                  <div className="text-[10px] font-extrabold uppercase tracking-wider text-gray-400">
+                <div className="mt-1.5 sm:mt-2 min-w-0">
+                  <div className={`text-[10px] font-bold uppercase tracking-wider truncate ${isDarkMode ? 'text-gray-300' : 'text-stone-600'}`}>
                     LEVEL
                   </div>
-                  <div className={`text-base sm:text-lg font-extrabold mt-0.5 tracking-tight flex items-center gap-1.5 ${isDarkMode ? 'text-white' : 'text-stone-900'}`}>
+                  <div className={`text-[13px] sm:text-sm lg:text-[15px] font-extrabold mt-0.5 tracking-tight flex items-center gap-1 truncate ${isDarkMode ? 'text-white' : 'text-stone-900'}`}>
                     <span>🥉</span>
-                    <span>{publicSettings.sidebarLevelName ? publicSettings.sidebarLevelName.replace(/Level\s*\d+/i, '').trim() : 'Bronze'}</span>
+                    <span className="truncate">{publicSettings.sidebarLevelName ? publicSettings.sidebarLevelName.replace(/Level\s*\d+/i, '').trim() : 'Bronze'}</span>
                   </div>
                 </div>
               </div>
@@ -2164,10 +2167,11 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                   <label className={`block text-[11px] font-extrabold uppercase tracking-wider mb-2.5 ${isDarkMode ? 'text-gray-400' : 'text-stone-500'}`}>
                     Step 1: Choose Platform
                   </label>
-                  <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+                  <div className="grid grid-cols-4 sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2.5">
                     {platforms.map((p) => {
                       const PIcon = p.icon;
                       const isSel = selectedPlatform === p.id;
+                      const mobileLabel = p.id === 'All' ? 'All' : p.id === 'Twitter' ? 'Twitter' : p.label;
                       return (
                         <motion.button
                           key={p.id}
@@ -2175,7 +2179,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                           whileHover={{ scale: 1.05, y: -2 }}
                           whileTap={{ scale: 0.95 }}
                           onClick={() => handleSelectPlatform(p.id)}
-                          className={`relative px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl text-[11px] sm:text-xs font-bold flex items-center space-x-1.5 sm:space-x-2 transition-all cursor-pointer border overflow-hidden group select-none whitespace-nowrap shrink-0 min-h-[38px] sm:min-h-[42px] ${
+                          className={`relative px-1.5 py-2 sm:px-3.5 sm:py-2.5 rounded-xl text-[10.5px] sm:text-xs font-bold flex items-center justify-center sm:justify-start gap-1 sm:gap-2 transition-all cursor-pointer border overflow-hidden group select-none whitespace-nowrap shrink-0 min-h-[38px] sm:min-h-[42px] min-w-0 ${
                             isSel
                               ? `${p.activeBg} border-white/20 text-white shadow-md shadow-red-600/20`
                               : isDarkMode
@@ -2195,16 +2199,17 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                           <motion.div
                             animate={isSel ? { scale: [1, 1.25, 1], rotate: [0, -6, 6, 0] } : {}}
                             transition={{ duration: 1.8, repeat: isSel ? Infinity : 0, repeatDelay: 2 }}
-                            className={`flex items-center justify-center ${isSel ? 'text-white' : p.iconColor}`}
+                            className={`flex items-center justify-center shrink-0 ${isSel ? 'text-white' : p.iconColor}`}
                           >
-                            <PIcon className="w-3.5 h-3.5 transition-transform group-hover:scale-115 group-hover:rotate-3" />
+                            <PIcon className="w-3 h-3 sm:w-3.5 sm:h-3.5 transition-transform group-hover:scale-115 group-hover:rotate-3" />
                           </motion.div>
-                          <span className="relative z-10">{p.label}</span>
+                          <span className="relative z-10 sm:hidden truncate">{mobileLabel}</span>
+                          <span className="relative z-10 hidden sm:inline">{p.label}</span>
 
                           {/* Active glowing indicator spark */}
                           {isSel && (
                             <motion.span
-                              className="w-1.5 h-1.5 rounded-full bg-white ml-0.5 shadow-xs"
+                              className="hidden sm:inline-block w-1.5 h-1.5 rounded-full bg-white ml-0.5 shadow-xs"
                               animate={{ scale: [1, 1.5, 1], opacity: [0.7, 1, 0.7] }}
                               transition={{ duration: 1.2, repeat: Infinity }}
                             />
@@ -2376,27 +2381,27 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                                     setQuickSearchQuery('');
                                     setIsQuickSearchOpen(false);
                                   }}
-                                  className={`w-full px-3 py-2.5 rounded-xl text-left text-xs font-semibold flex items-center justify-between transition-all cursor-pointer ${
+                                  className={`w-full px-3 py-2.5 rounded-xl text-left text-xs font-semibold flex items-start sm:items-center justify-between gap-2.5 transition-all cursor-pointer ${
                                     isDarkMode
                                       ? 'hover:bg-[#252525] text-gray-200'
                                       : 'hover:bg-[#FAF7EE] text-stone-800'
                                   }`}
                                 >
-                                  <div className="truncate mr-3">
-                                    <div className="font-bold truncate flex items-center space-x-1.5">
-                                      <span className="text-[#FF3030] font-mono text-[11px]">#{srv.id}</span>
-                                      <span className="truncate">{srv.name}</span>
+                                  <div className="min-w-0 flex-1">
+                                    <div className="font-bold leading-snug break-words text-xs sm:text-[13px]">
+                                      <span className="text-[#FF3030] tabular-nums mr-1.5">#{srv.id}</span>
+                                      <span>{srv.name}</span>
                                     </div>
                                     {parentCat && (
-                                      <div className="text-[10px] text-stone-500 truncate mt-0.5 flex items-center space-x-1">
-                                        <span>Category:</span>
-                                        <span className="text-teal-400 font-medium">{parentCat.name}</span>
+                                      <div className={`text-[11px] break-words leading-snug mt-0.5 ${isDarkMode ? 'text-gray-400' : 'text-stone-600'}`}>
+                                        <span>Category: </span>
+                                        <span className={`${isDarkMode ? 'text-teal-400' : 'text-teal-700'} font-semibold`}>{parentCat.name}</span>
                                       </div>
                                     )}
                                   </div>
-                                  <div className="text-right shrink-0 font-mono font-black">
-                                    <span className="text-emerald-400 font-bold">{formatAmount(srv.pricePerThousand)}</span>
-                                    <span className="block text-[9px] text-stone-400">/ 1K</span>
+                                  <div className="text-right shrink-0 tabular-nums font-bold">
+                                    <span className={isDarkMode ? 'text-emerald-400 font-bold' : 'text-emerald-700 font-bold'}>{formatAmount(srv.pricePerThousand)}</span>
+                                    <span className={`block text-[10px] ${isDarkMode ? 'text-gray-400' : 'text-stone-500'}`}>/ 1K</span>
                                   </div>
                                 </button>
                               );
@@ -2425,20 +2430,22 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                           : 'bg-[#FAF7EE] border-[#EAE3D2] text-stone-900 hover:border-[#D8CEB8] hover:bg-[#F5F0E4]'
                       }`}
                     >
-                      <div className="flex items-center space-x-3.5 truncate">
+                      <div className="flex items-center space-x-3 min-w-0 flex-1 text-left">
                         {selectedCategory && (
-                          <ServiceCategoryIcon
-                            name={selectedCategory.name}
-                            icon={selectedCategory.icon}
-                            size="md"
-                          />
+                          <div className="shrink-0">
+                            <ServiceCategoryIcon
+                              name={selectedCategory.name}
+                              icon={selectedCategory.icon}
+                              size="md"
+                            />
+                          </div>
                         )}
-                        <span className={`font-bold truncate text-sm ${isDarkMode ? 'text-white' : 'text-stone-900'}`}>
+                        <span className={`font-bold break-words leading-snug text-xs sm:text-sm ${isDarkMode ? 'text-white' : 'text-stone-900'}`}>
                           {selectedCategory
                             ? selectedCategory.name
                             : filteredCategories.length > 0
                             ? `Select a Category (${filteredCategories.length} available)`
-                            : categories.length === 0
+                            : catalogLoading
                             ? 'Loading Categories...'
                             : selectedPlatform !== 'All'
                             ? `No ${selectedPlatform} categories available`
@@ -2469,10 +2476,10 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                           }`}
                         >
                           {/* Categories List */}
-                          <div className="max-h-64 overflow-y-auto p-1.5 space-y-1">
+                          <div className="max-h-80 sm:max-h-72 overflow-y-auto p-1.5 space-y-1">
                             {displayedCategories.length === 0 ? (
                               <div className="py-6 text-center text-xs text-gray-400 flex flex-col items-center justify-center space-y-2">
-                                {categories.length === 0 ? (
+                                {catalogLoading ? (
                                   <>
                                     <RefreshCw className="w-4 h-4 text-[#FF3030] animate-spin" />
                                     <span>Loading categories...</span>
@@ -2508,7 +2515,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                                         setIsCategoryDropdownOpen(false);
                                         setCategorySearchQuery('');
                                       }}
-                                    className={`w-full px-3 py-2.5 min-h-[44px] rounded-xl text-left text-xs font-bold flex items-center justify-between transition-all cursor-pointer ${
+                                    className={`w-full px-3 py-2.5 min-h-[44px] rounded-xl text-left text-xs sm:text-[13px] font-bold flex items-center justify-between gap-2 transition-all cursor-pointer ${
                                       isCatSelected
                                         ? 'bg-[#FF3030] text-white shadow-xs'
                                         : isDarkMode
@@ -2516,9 +2523,11 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                                         : 'hover:bg-[#FAF7EE] text-stone-800'
                                     }`}
                                   >
-                                    <div className="flex items-center space-x-3 truncate">
-                                      <ServiceCategoryIcon name={cat.name} icon={cat.icon} size="sm" />
-                                      <span className="truncate">{cat.name}</span>
+                                    <div className="flex items-center space-x-3 min-w-0 flex-1">
+                                      <div className="shrink-0">
+                                        <ServiceCategoryIcon name={cat.name} icon={cat.icon} size="sm" />
+                                      </div>
+                                      <span className="break-words leading-snug">{cat.name}</span>
                                     </div>
                                     {isCatSelected && <Check className="w-4 h-4 text-white shrink-0 ml-2" />}
                                   </button>
@@ -2550,12 +2559,14 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                           : 'bg-[#FAF7EE] border-[#EAE3D2] text-stone-900 hover:border-[#D8CEB8] hover:bg-[#F5F0E4]'
                       }`}
                     >
-                      <div className="text-left truncate">
-                        <span className={`font-bold truncate block text-sm ${isDarkMode ? 'text-white' : 'text-stone-900'}`}>
+                      <div className="text-left min-w-0 flex-1">
+                        <span className={`font-bold block break-words leading-snug text-xs sm:text-sm ${isDarkMode ? 'text-white' : 'text-stone-900'}`}>
                           {selectedService
                             ? `#${selectedService.id} - ${selectedService.name}`
                             : availableServices.length > 0
                             ? `Select a Service (${availableServices.length} available)`
+                            : catalogLoading
+                            ? 'Loading Services...'
                             : services.length === 0
                             ? 'No services available'
                             : !newOrder.categoryId
@@ -2563,7 +2574,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                             : 'No services in this category'}
                         </span>
                         {selectedService && (
-                          <span className="text-[11px] font-mono text-emerald-400 font-bold block">
+                          <span className={`text-xs tabular-nums font-bold block mt-0.5 ${isDarkMode ? 'text-emerald-400' : 'text-emerald-700'}`}>
                             {formatAmount(selectedService.pricePerThousand)} / 1,000
                           </span>
                         )}
@@ -2592,7 +2603,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                           }`}
                         >
                           {/* Services List */}
-                          <div className="max-h-64 overflow-y-auto p-1.5 space-y-1">
+                          <div className="max-h-80 sm:max-h-72 overflow-y-auto p-1.5 space-y-1">
                             {displayedServices.length === 0 ? (
                               <div className="py-6 text-center text-xs text-gray-400 flex flex-col items-center justify-center space-y-1">
                                 <span>No services available yet</span>
@@ -2614,7 +2625,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                                         setIsServiceDropdownOpen(false);
                                         setServiceSearchQuery('');
                                       }}
-                                    className={`w-full px-3 py-2.5 min-h-[44px] rounded-xl text-left text-xs font-semibold flex items-center justify-between transition-all cursor-pointer ${
+                                    className={`w-full px-3 py-2.5 min-h-[44px] rounded-xl text-left text-xs font-semibold flex items-start sm:items-center justify-between gap-2.5 transition-all cursor-pointer ${
                                       isSrvSelected
                                         ? 'bg-[#FF3030] text-white shadow-xs'
                                         : isDarkMode
@@ -2622,19 +2633,19 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                                         : 'hover:bg-[#FAF7EE] text-stone-800'
                                     }`}
                                   >
-                                    <div className="truncate">
-                                      <span className="font-bold block truncate">
+                                    <div className="min-w-0 flex-1">
+                                      <span className="font-bold block break-words leading-snug text-xs sm:text-[13px]">
                                         #{s.id} - {s.name}
                                       </span>
-                                      <span className={`text-[10px] font-mono ${isSrvSelected ? 'text-white/90' : 'text-stone-500'}`}>
+                                      <span className={`block mt-0.5 text-[11px] tabular-nums ${isSrvSelected ? 'text-white/90' : isDarkMode ? 'text-gray-400' : 'text-stone-600'}`}>
                                         Min: {s.minAmount} &middot; Max: {s.maxAmount}
                                       </span>
                                     </div>
-                                    <div className="text-right shrink-0 ml-3 font-mono font-black">
-                                      <span className={isSrvSelected ? 'text-white' : 'text-emerald-400'}>
+                                    <div className="text-right shrink-0 tabular-nums font-extrabold">
+                                      <span className={isSrvSelected ? 'text-white' : isDarkMode ? 'text-emerald-400' : 'text-emerald-700'}>
                                         {formatAmount(s.pricePerThousand)}
                                       </span>
-                                      <span className={`block text-[9px] ${isSrvSelected ? 'text-white/80' : 'text-stone-400'}`}>/ 1K</span>
+                                      <span className={`block text-[10px] ${isSrvSelected ? 'text-white/85' : isDarkMode ? 'text-gray-400' : 'text-stone-600'}`}>/ 1K</span>
                                     </div>
                                   </button>
                                 );
@@ -2678,10 +2689,10 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                             <Zap className="w-4 h-4 fill-current" />
                           </div>
                           <div className="min-w-0 flex-1">
-                            <div className="text-[10px] uppercase font-bold text-stone-500">
+                            <div className={`text-[10px] uppercase font-bold ${isDarkMode ? 'text-gray-400' : 'text-stone-600'}`}>
                               Service Speed
                             </div>
-                            <div className="font-mono font-black text-xs sm:text-[13px] text-amber-500 truncate">
+                            <div className={`tabular-nums font-bold text-xs sm:text-[13px] truncate ${isDarkMode ? 'text-amber-400' : 'text-amber-700'}`}>
                               {selectedServiceTiming.speed}
                             </div>
                           </div>
@@ -2691,14 +2702,14 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                         <div className={`p-3 rounded-xl border flex items-center space-x-3 ${
                           isDarkMode ? 'bg-[#141414] border-emerald-500/30' : 'bg-[#FFFDF9] border-[#EAE3D2] shadow-2xs'
                         }`}>
-                          <div className="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center justify-center shrink-0">
+                          <div className={`w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center shrink-0 ${isDarkMode ? 'text-emerald-400' : 'text-emerald-700'}`}>
                             <Clock className="w-4 h-4" />
                           </div>
                           <div className="min-w-0 flex-1">
-                            <div className="text-[10px] uppercase font-bold text-stone-500">
+                            <div className={`text-[10px] uppercase font-bold ${isDarkMode ? 'text-gray-400' : 'text-stone-600'}`}>
                               Estimated Completion Time
                             </div>
-                            <div className="font-mono font-black text-xs sm:text-[13px] text-emerald-400 truncate">
+                            <div className={`tabular-nums font-bold text-xs sm:text-[13px] truncate ${isDarkMode ? 'text-emerald-400' : 'text-emerald-700'}`}>
                               {selectedServiceTiming.completionHours}
                             </div>
                           </div>
@@ -2712,12 +2723,12 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                             ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
                             : 'bg-emerald-50/90 border-emerald-200 text-emerald-900 shadow-2xs'
                         }`}>
-                          <Clock className="w-4 h-4 text-emerald-400 shrink-0" />
+                          <Clock className={`w-4 h-4 shrink-0 ${isDarkMode ? 'text-emerald-400' : 'text-emerald-700'}`} />
                           <div className="min-w-0 flex-1">
                             <span className="font-semibold">
-                              Estimated time for <strong className="font-mono font-black">{Number(newOrder.quantity).toLocaleString()}</strong> quantity:{' '}
+                              Estimated time for <strong className="tabular-nums font-extrabold">{Number(newOrder.quantity).toLocaleString()}</strong> quantity:{' '}
                             </span>
-                            <span className="font-mono font-black text-emerald-400 underline decoration-emerald-500/40">
+                            <span className={`tabular-nums font-extrabold underline decoration-emerald-500/40 ${isDarkMode ? 'text-emerald-400' : 'text-emerald-700'}`}>
                               {selectedServiceTiming.estimatedForQuantity}
                             </span>
                           </div>
@@ -2726,35 +2737,35 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
 
                       {/* Description Text */}
                       <div className="space-y-1">
-                        <div className={`text-[11px] font-bold ${isDarkMode ? 'text-gray-400' : 'text-stone-500'}`}>
+                        <div className={`text-xs font-bold ${isDarkMode ? 'text-gray-300' : 'text-stone-700'}`}>
                           Description:
                         </div>
-                        <p className={`whitespace-pre-line text-xs ${isDarkMode ? 'text-gray-300' : 'text-stone-600'}`}>
+                        <p className={`whitespace-pre-line text-xs sm:text-[13px] leading-relaxed ${isDarkMode ? 'text-gray-300' : 'text-stone-700'}`}>
                           {selectedService.description || 'Fast and guaranteed delivery with instant activation.'}
                         </p>
                       </div>
 
                       {/* Footer Specs: Start Time, Min, Max */}
-                      <div className={`flex flex-wrap items-center gap-3 pt-2 border-t font-mono text-[11px] font-bold ${
-                        isDarkMode ? 'border-white/5 text-gray-400' : 'border-[#EAE3D2] text-stone-500'
+                      <div className={`flex flex-wrap items-center gap-3 pt-2 border-t tabular-nums text-xs font-bold ${
+                        isDarkMode ? 'border-white/5 text-gray-300' : 'border-[#EAE3D2] text-stone-700'
                       }`}>
                         <span>
                           Start Time:{' '}
-                          <strong className={isDarkMode ? 'text-gray-200 font-mono' : 'text-stone-800 font-mono'}>
+                          <strong className={isDarkMode ? 'text-white' : 'text-stone-900'}>
                             {selectedServiceTiming.startTime}
                           </strong>
                         </span>
                         <span>&bull;</span>
                         <span>
                           Min:{' '}
-                          <strong className="text-[#FF3030] font-mono">
+                          <strong className="text-[#FF3030]">
                             {selectedService.minAmount.toLocaleString()}
                           </strong>
                         </span>
                         <span>&bull;</span>
                         <span>
                           Max:{' '}
-                          <strong className="text-[#FF3030] font-mono">
+                          <strong className="text-[#FF3030]">
                             {selectedService.maxAmount.toLocaleString()}
                           </strong>
                         </span>
@@ -2770,7 +2781,6 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                     <input
                       type="text"
                       required
-                      placeholder="https://instagram.com/reel/... or username / profile link"
                       value={newOrder.link}
                       onChange={(e) => setNewOrder({ ...newOrder, link: e.target.value })}
                       className={`w-full px-4 py-3 min-h-[48px] rounded-2xl border text-base sm:text-sm font-semibold shadow-xs focus:outline-none focus:border-[#FF3030] focus:ring-1 focus:ring-[#FF3030] ${
@@ -2796,7 +2806,6 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                     <input
                       type="number"
                       required
-                      placeholder="e.g. 1000"
                       value={newOrder.quantity}
                       onChange={(e) => setNewOrder({ ...newOrder, quantity: e.target.value })}
                       className={`w-full px-4 py-3 min-h-[48px] rounded-2xl border text-base sm:text-sm font-semibold shadow-xs focus:outline-none focus:border-[#FF3030] focus:ring-1 focus:ring-[#FF3030] ${
@@ -2871,12 +2880,12 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                           </div>
                           <div className="text-right">
                             <span
-                              className={`text-base sm:text-lg font-black font-mono ${
+                              className={`text-base sm:text-lg font-extrabold tabular-nums ${
                                 Number(newOrder.quantity) > 0
-                                  ? 'text-emerald-400'
+                                  ? isDarkMode ? 'text-emerald-400' : 'text-emerald-700'
                                   : isDarkMode
                                   ? 'text-gray-400'
-                                  : 'text-stone-400'
+                                  : 'text-stone-500'
                               }`}
                             >
                               {formatAmountFourDecimals(estimatedPrice)}
@@ -2887,21 +2896,21 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                         {/* Breakdown & Wallet check */}
                         {Number(newOrder.quantity) > 0 && (
                           <div
-                            className={`mt-2 pt-2 border-t text-[11px] flex flex-col sm:flex-row justify-between sm:items-center gap-1 ${
+                            className={`mt-2 pt-2 border-t text-xs flex flex-col sm:flex-row justify-between sm:items-center gap-1 ${
                               isDarkMode
-                                ? 'border-[#262626] text-gray-400'
-                                : 'border-[#EAE3D2] text-stone-600'
+                                ? 'border-[#262626] text-gray-300'
+                                : 'border-[#EAE3D2] text-stone-700'
                             }`}
                           >
                             <span>
-                              Rate: <strong className={isDarkMode ? 'text-gray-200 font-mono' : 'text-stone-800 font-mono'}>{formatAmount(selectedService.pricePerThousand)}</strong> per 1K
+                              Rate: <strong className={`tabular-nums ${isDarkMode ? 'text-white' : 'text-stone-900'}`}>{formatAmount(selectedService.pricePerThousand)}</strong> per 1K
                             </span>
                             {Number(user.balance || 0) < Number(estimatedPrice || 0) - 0.0001 ? (
                               <span className="text-[#FF3030] font-bold">
                                 ⚠️ Low Balance: {formatAmount(user.balance)}
                               </span>
                             ) : (
-                              <span className="text-emerald-400 font-medium">
+                              <span className={`font-semibold tabular-nums ${isDarkMode ? 'text-emerald-400' : 'text-emerald-700'}`}>
                                 ✓ Balance: {formatAmount(user.balance)}
                               </span>
                             )}
@@ -2966,24 +2975,24 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                   </div>
 
                   {/* Summary Details */}
-                  <div className={`p-6 space-y-4 text-xs font-bold divide-y ${isDarkMode ? 'divide-[#262626] text-gray-300' : 'divide-[#EAE3D2] text-stone-700'}`}>
-                    <div className="flex justify-between items-start pt-1">
-                      <span className={isDarkMode ? 'text-gray-400 font-medium' : 'text-stone-500 font-medium'}>Service</span>
-                      <span className={`text-right font-extrabold max-w-[180px] line-clamp-2 ${isDarkMode ? 'text-white' : 'text-stone-900'}`}>
+                  <div className={`p-5 sm:p-6 space-y-3.5 text-xs sm:text-[13px] font-semibold divide-y ${isDarkMode ? 'divide-[#262626] text-gray-200' : 'divide-[#EAE3D2] text-stone-800'}`}>
+                    <div className="flex justify-between items-start pt-1 gap-3">
+                      <span className={`${isDarkMode ? 'text-gray-400' : 'text-stone-600'} font-medium shrink-0`}>Service</span>
+                      <span className={`text-right font-bold break-words leading-snug min-w-0 ${isDarkMode ? 'text-white' : 'text-stone-900'}`}>
                         {selectedService ? selectedService.name : 'No service selected'}
                       </span>
                     </div>
 
                     <div className="flex justify-between items-center pt-3">
-                      <span className={isDarkMode ? 'text-gray-400 font-medium' : 'text-stone-500 font-medium'}>Quantity</span>
-                      <span className={`font-mono font-extrabold ${isDarkMode ? 'text-white' : 'text-stone-900'}`}>
+                      <span className={isDarkMode ? 'text-gray-400 font-medium' : 'text-stone-600 font-medium'}>Quantity</span>
+                      <span className={`tabular-nums font-extrabold ${isDarkMode ? 'text-white' : 'text-stone-900'}`}>
                         {newOrder.quantity ? Number(newOrder.quantity).toLocaleString() : '0'}
                       </span>
                     </div>
 
                     <div className="flex justify-between items-center pt-3">
-                      <span className={isDarkMode ? 'text-gray-400 font-medium' : 'text-stone-500 font-medium'}>Rate / 1000</span>
-                      <span className={`font-mono font-extrabold ${isDarkMode ? 'text-white' : 'text-stone-900'}`}>
+                      <span className={isDarkMode ? 'text-gray-400 font-medium' : 'text-stone-600 font-medium'}>Rate / 1000</span>
+                      <span className={`tabular-nums font-extrabold ${isDarkMode ? 'text-white' : 'text-stone-900'}`}>
                         {selectedService ? formatAmount(selectedService.pricePerThousand) : formatAmount(0)}
                       </span>
                     </div>
@@ -2991,14 +3000,14 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                     {selectedServiceTiming && (
                       <>
                         <div className="flex justify-between items-center pt-3">
-                          <span className={isDarkMode ? 'text-gray-400 font-medium' : 'text-stone-500 font-medium'}>Speed</span>
-                          <span className="font-mono font-extrabold text-amber-500 text-right text-[11px]">
+                          <span className={isDarkMode ? 'text-gray-400 font-medium' : 'text-stone-600 font-medium'}>Speed</span>
+                          <span className={`tabular-nums font-bold text-right text-xs ${isDarkMode ? 'text-amber-400' : 'text-amber-700'}`}>
                             {selectedServiceTiming.speed}
                           </span>
                         </div>
                         <div className="flex justify-between items-center pt-3">
-                          <span className={isDarkMode ? 'text-gray-400 font-medium' : 'text-stone-500 font-medium'}>Completion Time</span>
-                          <span className="font-mono font-extrabold text-emerald-400 text-right text-[11px]">
+                          <span className={isDarkMode ? 'text-gray-400 font-medium' : 'text-stone-600 font-medium'}>Completion Time</span>
+                          <span className={`tabular-nums font-bold text-right text-xs ${isDarkMode ? 'text-emerald-400' : 'text-emerald-700'}`}>
                             {selectedServiceTiming.estimatedForQuantity || selectedServiceTiming.completionHours}
                           </span>
                         </div>
@@ -3007,7 +3016,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
 
                     <div className={`flex justify-between items-center pt-4 border-t-2 ${isDarkMode ? 'border-[#262626]' : 'border-[#EAE3D2]'}`}>
                       <span className={`text-sm font-extrabold ${isDarkMode ? 'text-white' : 'text-stone-900'}`}>Total Price</span>
-                      <span className="text-xl font-black font-mono text-emerald-400">
+                      <span className={`text-lg sm:text-xl font-extrabold tabular-nums ${isDarkMode ? 'text-emerald-400' : 'text-emerald-700'}`}>
                         {formatAmountFourDecimals(estimatedPrice)}
                       </span>
                     </div>
@@ -3049,7 +3058,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
           {/* TAB 2: MASS ORDER */}
           {/* ========================================================================= */}
           {activeTab === 'mass-order' && (
-            <div className={`${isDarkMode ? 'bg-[#1C1C1C] border-[#292929] text-white shadow-xl shadow-black/40' : 'bg-white border-[#EAE3D2] text-stone-800'} rounded-3xl p-6 sm:p-8 border shadow-xs max-w-4xl`}>
+            <div className={`${isDarkMode ? 'bg-[#1C1C1C] border-[#292929] text-white shadow-xl shadow-black/40' : 'bg-white border-[#EAE3D2] text-stone-800'} rounded-3xl p-4 sm:p-8 border shadow-xs max-w-4xl`}>
               <div className="flex items-center space-x-3 mb-4">
                 <div className="w-9 h-9 rounded-full bg-[#FF3030] text-white flex items-center justify-center shadow-md shadow-red-950/40">
                   <List className="w-5 h-5" />
@@ -3283,12 +3292,12 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                               </div>
 
                               {/* Target Link in Red / Coral Accent */}
-                              <div className="flex items-center space-x-1.5 min-w-0">
+                              <div className="flex items-center space-x-1.5 min-w-0 w-full">
                                 <a 
                                   href={ord.link.startsWith('http') ? ord.link : `https://${ord.link}`} 
                                   target="_blank" 
                                   rel="noreferrer" 
-                                  className={`font-mono text-xs truncate max-w-[280px] sm:max-w-md md:max-w-lg block hover:underline transition-colors font-semibold ${
+                                  className={`font-mono text-xs truncate min-w-0 flex-1 max-w-full sm:max-w-md md:max-w-lg block hover:underline transition-colors font-semibold ${
                                     isDarkMode ? 'text-[#FF4D4D] hover:text-white' : 'text-rose-600 hover:text-rose-700'
                                   }`}
                                 >
@@ -3325,7 +3334,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                           </div>
 
                           {/* Right Group: Status Badge + Price + Qty + Start/End/Rem Counters */}
-                          <div className="flex flex-col items-start lg:items-end space-y-1.5 shrink-0 pl-7 lg:pl-0">
+                          <div className="flex flex-col items-start lg:items-end space-y-1.5 shrink-0 pl-0 sm:pl-7 lg:pl-0">
                             <div className="flex items-center space-x-3">
                               {/* Status Pill Badge: ● Completed */}
                               <span className={`px-3 py-1 rounded-full text-xs font-black flex items-center space-x-1.5 border shadow-xs ${
@@ -3565,11 +3574,86 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                 </div>
               </div>
 
-              <div className="overflow-x-auto rounded-2xl border border-[#282828]">
+              {/* Mobile Card View for Services Catalog */}
+              <div className="md:hidden space-y-3">
+                {filteredCatalogServices.length > 0 ? (
+                  filteredCatalogServices.map((s) => {
+                    const timing = s.timing;
+                    return (
+                      <div
+                        key={s.id}
+                        className={`p-3.5 rounded-2xl border space-y-2.5 ${
+                          isDarkMode ? 'bg-[#141414] border-[#262626]' : 'bg-gray-50 border-gray-200'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <span className="font-mono text-[11px] font-bold text-[#FF3030]">#{s.id}</span>
+                            <h3 className={`text-xs font-extrabold leading-snug break-words mt-0.5 ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>
+                              {s.name}
+                            </h3>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <div className={`tabular-nums font-extrabold text-sm ${isDarkMode ? 'text-emerald-400' : 'text-emerald-700'}`}>
+                              {formatAmount(s.pricePerThousand)}
+                            </div>
+                            <div className={`text-[10px] font-semibold ${isDarkMode ? 'text-gray-400' : 'text-stone-600'}`}>per 1K</div>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] tabular-nums">
+                          <span className={`px-2 py-0.5 rounded-full border font-semibold ${isDarkMode ? 'bg-[#1C1C1C] border-[#2A2A2A] text-gray-300' : 'bg-white border-gray-200 text-stone-700'}`}>
+                            Min {s.minAmount} / Max {s.maxAmount}
+                          </span>
+                          <span className={`font-bold bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/20 ${isDarkMode ? 'text-amber-400' : 'text-amber-700'}`}>
+                            ⚡ {timing.speed.split('/')[0].trim()}
+                          </span>
+                          <span className={`font-bold bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20 ${isDarkMode ? 'text-emerald-400' : 'text-emerald-700'}`}>
+                            ⏱️ {timing.completionHours.split('(')[0].trim()}
+                          </span>
+                        </div>
+
+                        <button
+                          onClick={() => {
+                            setNewOrder({ categoryId: String(s.categoryId), serviceId: String(s.id), link: '', quantity: '', coupon: '' });
+                            setActiveTab('new-order');
+                          }}
+                          className="w-full py-2.5 min-h-[40px] rounded-xl bg-[#FF3030] hover:bg-[#E02424] text-white font-extrabold text-xs uppercase tracking-wider shadow-sm shadow-red-950/40 cursor-pointer transition-all active:scale-95"
+                        >
+                          Order Now
+                        </button>
+                      </div>
+                    );
+                  })
+                ) : (
+                  <div className="text-center py-10 text-gray-400">
+                    {catalogLoading ? (
+                      <div className="flex flex-col items-center gap-2">
+                        <RefreshCw className="w-5 h-5 text-[#FF3030] animate-spin" />
+                        <span className="text-xs font-bold">Loading services...</span>
+                      </div>
+                    ) : (
+                      <>
+                        <p className={`text-sm font-bold mb-1 ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>No services found matching "{serviceSearch}"</p>
+                        <button
+                          type="button"
+                          onClick={() => setServiceSearch('')}
+                          className="mt-2 text-xs font-bold text-[#FF3030] hover:underline cursor-pointer"
+                        >
+                          Clear Search Filter
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Desktop Table View */}
+              <div className={`hidden md:block overflow-x-auto rounded-2xl border ${isDarkMode ? 'border-[#282828]' : 'border-[#EAE3D2]'}`}>
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className={`border-b text-[11px] font-extrabold uppercase tracking-wider ${
-                      isDarkMode ? 'bg-[#141414] border-[#282828] text-gray-400' : 'bg-gray-50 border-gray-200 text-gray-600'
+                      isDarkMode ? 'bg-[#141414] border-[#282828] text-gray-300' : 'bg-[#FAF7EE] border-[#EAE3D2] text-stone-700'
                     }`}>
                       <th className="px-4 py-3">ID</th>
                       <th className="px-4 py-3">Service Name</th>
@@ -3579,24 +3663,24 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                       <th className="px-4 py-3 text-center">Action</th>
                     </tr>
                   </thead>
-                  <tbody className={`divide-y text-xs font-semibold ${isDarkMode ? 'divide-[#262626]' : 'divide-gray-100'}`}>
+                  <tbody className={`divide-y text-xs sm:text-[13px] font-medium ${isDarkMode ? 'divide-[#262626]' : 'divide-[#EAE3D2]'}`}>
                     {filteredCatalogServices.length > 0 ? (
                       filteredCatalogServices.map((s) => {
                         const timing = s.timing;
                         return (
-                          <tr key={s.id} className={`transition-colors ${isDarkMode ? 'hover:bg-[#222222]' : 'hover:bg-gray-50'}`}>
-                            <td className="px-4 py-3 font-mono font-bold text-gray-400">#{s.id}</td>
-                            <td className={`px-4 py-3 font-bold ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>
+                          <tr key={s.id} className={`transition-colors ${isDarkMode ? 'hover:bg-[#222222]' : 'hover:bg-[#FAF7EE]'}`}>
+                            <td className={`px-4 py-3 tabular-nums font-bold ${isDarkMode ? 'text-gray-300' : 'text-stone-600'}`}>#{s.id}</td>
+                            <td className={`px-4 py-3 font-semibold ${isDarkMode ? 'text-white' : 'text-stone-900'}`}>
                               <span>{s.name}</span>
                             </td>
-                            <td className="px-4 py-3 text-right font-mono font-black text-emerald-400">{formatAmount(s.pricePerThousand)}</td>
-                            <td className="px-4 py-3 text-center font-mono text-gray-400">{s.minAmount} / {s.maxAmount}</td>
+                            <td className={`px-4 py-3 text-right tabular-nums font-extrabold ${isDarkMode ? 'text-emerald-400' : 'text-emerald-700'}`}>{formatAmount(s.pricePerThousand)}</td>
+                            <td className={`px-4 py-3 text-center tabular-nums font-semibold ${isDarkMode ? 'text-gray-300' : 'text-stone-600'}`}>{s.minAmount} / {s.maxAmount}</td>
                             <td className="px-4 py-3 text-center whitespace-nowrap">
                               <div className="flex flex-col items-center gap-1">
-                                <span className="font-mono text-[10px] font-bold text-amber-500 bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/20">
+                                <span className={`tabular-nums text-[11px] font-bold bg-amber-500/10 px-2.5 py-0.5 rounded-full border border-amber-500/20 ${isDarkMode ? 'text-amber-400' : 'text-amber-700'}`}>
                                   ⚡ {timing.speed.split('/')[0].trim()}
                                 </span>
-                                <span className="font-mono text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
+                                <span className={`tabular-nums text-[11px] font-bold bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/20 ${isDarkMode ? 'text-emerald-400' : 'text-emerald-700'}`}>
                                   ⏱️ {timing.completionHours.split('(')[0].trim()}
                                 </span>
                               </div>
@@ -3607,7 +3691,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                                   setNewOrder({ categoryId: String(s.categoryId), serviceId: String(s.id), link: '', quantity: '', coupon: '' });
                                   setActiveTab('new-order');
                                 }}
-                                className="px-4 py-2 min-h-[38px] rounded-xl bg-[#FF3030] hover:bg-[#E02424] text-white font-black text-[11px] uppercase tracking-wider shadow-sm shadow-red-950/40 cursor-pointer transition-all active:scale-95"
+                                className="px-4 py-2 min-h-[38px] rounded-xl bg-[#FF3030] hover:bg-[#E02424] text-white font-extrabold text-[11px] uppercase tracking-wider shadow-sm shadow-red-950/40 cursor-pointer transition-all active:scale-95"
                               >
                                 Order
                               </button>
@@ -3618,7 +3702,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                     ) : (
                       <tr>
                         <td colSpan={6} className="text-center py-12 text-gray-400">
-                          <p className="text-sm font-bold text-white mb-1">No services found matching "{serviceSearch}"</p>
+                          <p className={`text-sm font-bold mb-1 ${isDarkMode ? 'text-white' : 'text-stone-900'}`}>No services found matching "{serviceSearch}"</p>
                           <button
                             type="button"
                             onClick={() => setServiceSearch('')}
@@ -3744,20 +3828,20 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
           {/* TAB 7: API DOCUMENTATION & KEY */}
           {/* ========================================================================= */}
           {activeTab === 'api-docs' && (
-            <div className={`${isDarkMode ? 'bg-[#1C1C1C] border-[#292929] text-white shadow-xl shadow-black/40' : 'bg-white border-gray-200/90 text-gray-900 shadow-xs'} rounded-3xl p-6 sm:p-8 border space-y-6 max-w-4xl`}>
+            <div className={`${isDarkMode ? 'bg-[#1C1C1C] border-[#292929] text-white shadow-xl shadow-black/40' : 'bg-white border-gray-200/90 text-gray-900 shadow-xs'} rounded-3xl p-4 sm:p-8 border space-y-6 max-w-4xl`}>
               <div className="flex items-center space-x-3">
-                <div className="w-10 h-10 rounded-2xl bg-[#FF3030] text-white flex items-center justify-center shadow-md shadow-red-950/40">
+                <div className="w-10 h-10 rounded-2xl bg-[#FF3030] text-white flex items-center justify-center shadow-md shadow-red-950/40 shrink-0">
                   <FileCode className="w-5 h-5" />
                 </div>
-                <div>
-                  <h2 className={`text-xl font-black ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>Reseller API Credentials & Docs</h2>
+                <div className="min-w-0">
+                  <h2 className={`text-lg sm:text-xl font-black ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>Reseller API Credentials & Docs</h2>
                   <p className={`text-xs ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>Connect your website or panel to YouthSMM seamlessly using standard SMM API v2</p>
                 </div>
               </div>
 
               {/* 1. API URL Box (Placed on TOP of API Key) */}
-              <div className={`p-5 rounded-3xl ${isDarkMode ? 'bg-[#141414] border-[#282828]' : 'bg-gray-50 border-gray-200'} border space-y-3`}>
-                <div className="flex items-center justify-between">
+              <div className={`p-4 sm:p-5 rounded-3xl ${isDarkMode ? 'bg-[#141414] border-[#282828]' : 'bg-gray-50 border-gray-200'} border space-y-3`}>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center space-x-2">
                     <Globe className="w-4 h-4 text-[#FF3030]" />
                     <span className={`text-xs font-extrabold uppercase tracking-wider ${isDarkMode ? 'text-gray-200' : 'text-gray-700'}`}>
@@ -3768,12 +3852,12 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                     HTTP POST
                   </span>
                 </div>
-                <div className="flex items-center space-x-3">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3">
                   <input
                     type="text"
                     readOnly
                     value={`${typeof window !== 'undefined' ? window.location.origin : ''}/api/v2`}
-                    className={`flex-1 px-4 py-2.5 rounded-2xl ${
+                    className={`flex-1 min-w-0 px-4 py-2.5 rounded-2xl ${
                       isDarkMode ? 'bg-[#101010] border-[#262626] text-emerald-400' : 'bg-white border-gray-300 text-emerald-700'
                     } border font-mono text-xs font-bold select-all`}
                   />
@@ -3785,7 +3869,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                       showSuccess('API URL copied to clipboard!');
                       setTimeout(() => setCopiedApiUrl(false), 2000);
                     }}
-                    className={`px-4 py-2.5 rounded-2xl font-extrabold text-xs cursor-pointer flex items-center space-x-1.5 transition-all ${
+                    className={`px-4 py-2.5 rounded-2xl font-extrabold text-xs cursor-pointer flex items-center justify-center space-x-1.5 transition-all shrink-0 ${
                       copiedApiUrl
                         ? 'bg-emerald-600 text-white'
                         : isDarkMode
@@ -3800,8 +3884,8 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
               </div>
 
               {/* 2. API Key Box (Placed under API URL) */}
-              <div className={`p-5 rounded-3xl ${isDarkMode ? 'bg-[#141414] border-[#282828]' : 'bg-gray-50 border-gray-200'} border space-y-3`}>
-                <div className="flex items-center justify-between">
+              <div className={`p-4 sm:p-5 rounded-3xl ${isDarkMode ? 'bg-[#141414] border-[#282828]' : 'bg-gray-50 border-gray-200'} border space-y-3`}>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center space-x-2">
                     <Key className="w-4 h-4 text-amber-500" />
                     <span className={`text-xs font-extrabold uppercase tracking-wider ${isDarkMode ? 'text-gray-200' : 'text-gray-700'}`}>
@@ -3814,44 +3898,46 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                     </span>
                   )}
                 </div>
-                <div className="flex items-center space-x-3">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3">
                   <input
                     type="text"
                     readOnly
                     value={user.apiKey || 'No API key generated yet. Click Generate below.'}
-                    className={`flex-1 px-4 py-2.5 rounded-2xl ${
+                    className={`flex-1 min-w-0 px-4 py-2.5 rounded-2xl ${
                       isDarkMode ? 'bg-[#101010] border-[#262626] text-gray-100' : 'bg-white border-gray-300 text-gray-900'
                     } border font-mono text-xs font-bold select-all`}
                   />
-                  <button
-                    onClick={() => {
-                      if (user.apiKey) {
-                        navigator.clipboard.writeText(user.apiKey);
-                        setCopiedApiKey(true);
-                        showSuccess('API Key copied to clipboard!');
-                        setTimeout(() => setCopiedApiKey(false), 2000);
-                      }
-                    }}
-                    disabled={!user.apiKey}
-                    className={`px-4 py-2.5 rounded-2xl font-extrabold text-xs cursor-pointer flex items-center space-x-1.5 transition-all ${
-                      copiedApiKey
-                        ? 'bg-emerald-600 text-white'
-                        : isDarkMode
-                        ? 'bg-[#202020] hover:bg-[#282828] text-gray-200 border border-[#2D2D2D]'
-                        : 'bg-gray-200 hover:bg-gray-300 text-gray-800'
-                    }`}
-                  >
-                    <Copy className="w-3.5 h-3.5" />
-                    <span>{copiedApiKey ? 'Copied!' : 'Copy'}</span>
-                  </button>
-                  <button
-                    onClick={handleGenerateApiKey}
-                    disabled={generatingApiKey}
-                    className="px-4 py-2.5 rounded-2xl bg-[#FF3030] hover:bg-[#E02424] active:scale-95 text-white font-black text-xs uppercase tracking-wider cursor-pointer shadow-md shadow-red-950/40 flex items-center space-x-1.5 transition-all shrink-0"
-                  >
-                    <RefreshCw className={`w-3.5 h-3.5 ${generatingApiKey ? 'animate-spin' : ''}`} />
-                    <span>{generatingApiKey ? 'Generating...' : user.apiKey ? 'Regenerate' : 'Generate Key'}</span>
-                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      onClick={() => {
+                        if (user.apiKey) {
+                          navigator.clipboard.writeText(user.apiKey);
+                          setCopiedApiKey(true);
+                          showSuccess('API Key copied to clipboard!');
+                          setTimeout(() => setCopiedApiKey(false), 2000);
+                        }
+                      }}
+                      disabled={!user.apiKey}
+                      className={`flex-1 sm:flex-none px-4 py-2.5 rounded-2xl font-extrabold text-xs cursor-pointer flex items-center justify-center space-x-1.5 transition-all ${
+                        copiedApiKey
+                          ? 'bg-emerald-600 text-white'
+                          : isDarkMode
+                          ? 'bg-[#202020] hover:bg-[#282828] text-gray-200 border border-[#2D2D2D]'
+                          : 'bg-gray-200 hover:bg-gray-300 text-gray-800'
+                      }`}
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>{copiedApiKey ? 'Copied!' : 'Copy'}</span>
+                    </button>
+                    <button
+                      onClick={handleGenerateApiKey}
+                      disabled={generatingApiKey}
+                      className="flex-1 sm:flex-none px-4 py-2.5 rounded-2xl bg-[#FF3030] hover:bg-[#E02424] active:scale-95 text-white font-black text-xs uppercase tracking-wider cursor-pointer shadow-md shadow-red-950/40 flex items-center justify-center space-x-1.5 transition-all shrink-0"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${generatingApiKey ? 'animate-spin' : ''}`} />
+                      <span>{generatingApiKey ? 'Generating...' : user.apiKey ? 'Regenerate' : 'Generate Key'}</span>
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -3896,25 +3982,25 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
           {/* TAB 8: AFFILIATE / REFER & EARN */}
           {/* ========================================================================= */}
           {activeTab === 'affiliate' && (
-            <div className={`${isDarkMode ? 'bg-[#1C1C1C] border-[#292929] text-white shadow-xl shadow-black/40' : 'bg-white border-gray-200/90 text-gray-900 shadow-xs'} rounded-3xl p-6 sm:p-8 border max-w-3xl space-y-6`}>
+            <div className={`${isDarkMode ? 'bg-[#1C1C1C] border-[#292929] text-white shadow-xl shadow-black/40' : 'bg-white border-gray-200/90 text-gray-900 shadow-xs'} rounded-3xl p-4 sm:p-8 border max-w-3xl space-y-6`}>
               <div className="flex items-center space-x-3">
-                <div className="w-9 h-9 rounded-full bg-[#FF3030] text-white flex items-center justify-center shadow-md shadow-red-950/40">
+                <div className="w-9 h-9 rounded-full bg-[#FF3030] text-white flex items-center justify-center shadow-md shadow-red-950/40 shrink-0">
                   <Users className="w-5 h-5" />
                 </div>
-                <div>
-                  <h2 className={`text-xl font-black ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>{publicSettings.affiliateTitle || 'Affiliate Referral Program'}</h2>
+                <div className="min-w-0">
+                  <h2 className={`text-lg sm:text-xl font-black ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>{publicSettings.affiliateTitle || 'Affiliate Referral Program'}</h2>
                   <p className="text-xs text-gray-400">{publicSettings.affiliateSubtitle || 'Earn 5% lifetime commission on every deposit by referred users'}</p>
                 </div>
               </div>
 
-              <div className={`p-5 rounded-3xl border space-y-3 ${isDarkMode ? 'bg-[#141414] border-[#282828]' : 'bg-purple-50 border-purple-200'}`}>
+              <div className={`p-4 sm:p-5 rounded-3xl border space-y-3 ${isDarkMode ? 'bg-[#141414] border-[#282828]' : 'bg-purple-50 border-purple-200'}`}>
                 <div className={`text-xs font-extrabold uppercase tracking-wider ${isDarkMode ? 'text-[#FF4D4D]' : 'text-purple-900'}`}>Your Referral Link</div>
-                <div className="flex items-center space-x-3">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3">
                   <input
                     type="text"
                     readOnly
                     value={`${window.location.origin}/?ref=${user.id || 15}`}
-                    className={`flex-1 px-4 py-2.5 rounded-2xl font-mono text-xs font-bold ${
+                    className={`flex-1 min-w-0 px-4 py-2.5 rounded-2xl font-mono text-xs font-bold ${
                       isDarkMode ? 'bg-[#101010] border-[#262626] text-white' : 'bg-white border-purple-300 text-gray-900'
                     } border`}
                   />
@@ -3923,7 +4009,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                       navigator.clipboard.writeText(`${window.location.origin}/?ref=${user.id || 15}`);
                       showSuccess('Referral link copied!');
                     }}
-                    className="px-4 py-2.5 rounded-2xl bg-[#FF3030] hover:bg-[#E02424] text-white font-black text-xs uppercase tracking-wider shadow-md shadow-red-950/40 cursor-pointer transition-all"
+                    className="px-4 py-2.5 rounded-2xl bg-[#FF3030] hover:bg-[#E02424] text-white font-black text-xs uppercase tracking-wider shadow-md shadow-red-950/40 cursor-pointer transition-all shrink-0"
                   >
                     Copy Link
                   </button>
@@ -4584,7 +4670,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
       {/* ========================================================================= */}
       {showAccountModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className={`${isDarkMode ? 'bg-[#1C1C1C] border border-[#2D2D2D] text-white' : 'bg-white border border-gray-200 text-gray-900'} rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl relative text-left`}>
+          <div className={`${isDarkMode ? 'bg-[#1C1C1C] border border-[#2D2D2D] text-white' : 'bg-white border border-gray-200 text-gray-900'} rounded-3xl max-w-md w-full p-5 sm:p-8 shadow-2xl relative text-left max-h-[90vh] overflow-y-auto`}>
             <button
               onClick={() => setShowAccountModal(false)}
               className={`absolute right-5 top-5 w-8 h-8 rounded-full ${isDarkMode ? 'bg-[#141414] hover:bg-[#222222] text-gray-300' : 'bg-gray-100 hover:bg-gray-200 text-gray-600'} flex items-center justify-center font-bold cursor-pointer`}

@@ -281,3 +281,88 @@ export async function apiFetch<T = any>(endpoint: string, options: RequestInit =
     throw err;
   }
 }
+
+let inFlightCatalogPromise: Promise<{ categories: any[]; services: any[] } | null> | null = null;
+let inFlightCatalogToken: string | null = null;
+
+/**
+ * Fetches categories and services in a single combined API call (with fallback & in-flight deduplication)
+ * and persists them into localStorage for instant 0ms dashboard hydration.
+ */
+export async function prefetchUserCatalog(
+  authToken: string,
+  options?: { force?: boolean }
+): Promise<{ categories: any[]; services: any[] } | null> {
+  if (!authToken) return null;
+
+  if (!options?.force && inFlightCatalogPromise && inFlightCatalogToken === authToken) {
+    return inFlightCatalogPromise;
+  }
+
+  const headers = { Authorization: `Bearer ${authToken}` };
+  const suffix = options?.force ? '?refresh=1' : '';
+
+  const run = async (): Promise<{ categories: any[]; services: any[] } | null> => {
+    try {
+      const catalogRes = await fetch(getApiUrl(`/api/user/catalog${suffix}`), { headers });
+      if (catalogRes.ok) {
+        const data = await catalogRes.json();
+        const categoriesList = Array.isArray(data?.categories) ? data.categories : [];
+        const servicesList = Array.isArray(data?.services) ? data.services : [];
+        if (typeof window !== 'undefined') {
+          try {
+            localStorage.setItem('youthsmm_cached_categories', JSON.stringify(categoriesList));
+            localStorage.removeItem('youthsmm_cached_services');
+            localStorage.setItem('youthsmm_cached_services_v2', JSON.stringify(servicesList));
+          } catch (_) {}
+        }
+        return { categories: categoriesList, services: servicesList };
+      }
+    } catch (_) {
+      // Fallback below
+    }
+
+    // Fallback to parallel category + service endpoints
+    try {
+      const [catRes, srvRes] = await Promise.all([
+        fetch(getApiUrl(`/api/user/categories${suffix}`), { headers }),
+        fetch(getApiUrl(`/api/user/services${suffix}`), { headers }),
+      ]);
+
+      const categoriesList = catRes.ok ? await catRes.json().catch(() => []) : [];
+      const servicesList = srvRes.ok ? await srvRes.json().catch(() => []) : [];
+
+      if (typeof window !== 'undefined') {
+        try {
+          if (Array.isArray(categoriesList) && categoriesList.length > 0) {
+            localStorage.setItem('youthsmm_cached_categories', JSON.stringify(categoriesList));
+          }
+          if (Array.isArray(servicesList)) {
+            localStorage.removeItem('youthsmm_cached_services');
+            localStorage.setItem('youthsmm_cached_services_v2', JSON.stringify(servicesList));
+          }
+        } catch (_) {}
+      }
+
+      if (catRes.ok || srvRes.ok) {
+        return {
+          categories: Array.isArray(categoriesList) ? categoriesList : [],
+          services: Array.isArray(servicesList) ? servicesList : [],
+        };
+      }
+    } catch (_) {}
+
+    return null;
+  };
+
+  inFlightCatalogToken = authToken;
+  inFlightCatalogPromise = run().finally(() => {
+    if (inFlightCatalogToken === authToken) {
+      inFlightCatalogPromise = null;
+      inFlightCatalogToken = null;
+    }
+  });
+
+  return inFlightCatalogPromise;
+}
+

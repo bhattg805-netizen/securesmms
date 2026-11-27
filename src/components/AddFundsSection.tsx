@@ -408,13 +408,13 @@ export const AddFundsSection: React.FC<AddFundsSectionProps> = ({
 
               {/* QR Mode Switcher */}
               <div className="flex justify-center">
-                <div className={`p-1 rounded-xl border flex items-center space-x-1 ${
+                <div className={`p-1 rounded-xl border flex flex-wrap items-center justify-center gap-1 ${
                   isDarkMode ? 'bg-[#1C1C1C] border-[#2A2A2A]' : 'bg-white border-gray-200'
                 }`}>
                   <button
                     type="button"
                     onClick={() => setQrType('bharatpe')}
-                    className={`px-3 py-1 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+                    className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
                       qrType === 'bharatpe'
                         ? 'bg-[#FF3030] text-white shadow-xs'
                         : 'text-gray-400 hover:text-white'
@@ -425,7 +425,7 @@ export const AddFundsSection: React.FC<AddFundsSectionProps> = ({
                   <button
                     type="button"
                     onClick={() => setQrType('dynamic')}
-                    className={`px-3 py-1 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+                    className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
                       qrType === 'dynamic'
                         ? 'bg-[#FF3030] text-white shadow-xs'
                         : 'text-gray-400 hover:text-white'
@@ -438,25 +438,25 @@ export const AddFundsSection: React.FC<AddFundsSectionProps> = ({
 
               {/* QR Image Box */}
               <div className="flex flex-col items-center justify-center space-y-3 pt-2">
-                <div className="p-3.5 rounded-2xl bg-white shadow-xl border-2 border-[#FF3030]/40 shrink-0 max-w-full group">
+                <div className="p-3 sm:p-3.5 rounded-2xl bg-white shadow-xl border-2 border-[#FF3030]/40 shrink-0 max-w-full group">
                   <img
                     src={qrType === 'bharatpe' ? officialBharatPeQrUrl : dynamicQrUrl}
                     alt={`BharatPe UPI QR for ₹${lockedAmount}`}
-                    className="w-[230px] sm:w-[260px] h-auto object-contain rounded-xl mx-auto block"
+                    className="w-[200px] sm:w-[260px] h-auto object-contain rounded-xl mx-auto block"
                     referrerPolicy="no-referrer"
                   />
-                  <div className="mt-2 text-center flex flex-col items-center gap-1.5">
+                  <div className="mt-2 text-center flex flex-col items-center gap-1.5 max-w-full">
                     <span className="text-[11px] font-bold font-mono text-gray-700 bg-gray-100 px-3 py-0.5 rounded-full border border-gray-300">
                       Amount: ₹{lockedAmount?.toFixed(2)}
                     </span>
-                    <div className="flex items-center space-x-1.5 pt-0.5">
-                      <span className="text-[11px] font-mono font-bold text-gray-800 bg-gray-50 px-2.5 py-0.5 rounded-md border border-gray-300">
+                    <div className="flex flex-wrap items-center justify-center gap-1.5 pt-0.5 max-w-full">
+                      <span className="text-[11px] font-mono font-bold text-gray-800 bg-gray-50 px-2.5 py-0.5 rounded-md border border-gray-300 break-all text-center">
                         UPI: {bharatpeVpa}
                       </span>
                       <button
                         type="button"
                         onClick={() => handleCopy(bharatpeVpa, 'vpa_copy')}
-                        className="px-2 py-0.5 rounded-md bg-[#FF3030] text-white text-[10px] font-bold hover:bg-[#E02424] transition-colors flex items-center space-x-1 cursor-pointer"
+                        className="px-2 py-0.5 rounded-md bg-[#FF3030] text-white text-[10px] font-bold hover:bg-[#E02424] transition-colors flex items-center space-x-1 cursor-pointer shrink-0"
                       >
                         {copiedText === 'vpa_copy' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
                         <span>{copiedText === 'vpa_copy' ? 'Copied' : 'Copy'}</span>

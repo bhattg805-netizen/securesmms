@@ -106,8 +106,15 @@ const InnerAuthProvider: React.FC<{ children: React.ReactNode; isClerkActive: bo
       localStorage.getItem('youthsmm_token') ||
       localStorage.getItem('auth_token')
     );
-    // If there is no stored session, we are immediately ready (no loading state needed for public visitors)
-    return hasToken;
+    if (!hasToken) return false;
+    // If cached user + token already exist, render dashboard instantaneously and refresh profile in background
+    try {
+      const cached = localStorage.getItem('user');
+      if (cached && JSON.parse(cached)) {
+        return false;
+      }
+    } catch (_) {}
+    return true;
   });
   const [authError, setAuthError] = useState<any | null>(null);
 
@@ -213,13 +220,16 @@ const InnerAuthProvider: React.FC<{ children: React.ReactNode; isClerkActive: bo
         syncClerkSession().finally(() => setLoading(false));
       } else if (!isClerkSignedIn) {
         // Check if there is a local session fallback or clear
-        const storedToken = localStorage.getItem(TOKEN_STORAGE_KEY);
+        const storedToken =
+          localStorage.getItem(TOKEN_STORAGE_KEY) ||
+          localStorage.getItem('youthsmm_token') ||
+          localStorage.getItem('auth_token');
         if (!storedToken) {
           setUser(null);
           setToken(null);
           setLoading(false);
         } else {
-          // Verify existing token
+          // Verify existing token in background without blocking cached UI
           fetch(getApiUrl('/api/user/profile'), {
             headers: { Authorization: `Bearer ${storedToken}` },
           })
@@ -229,6 +239,7 @@ const InnerAuthProvider: React.FC<{ children: React.ReactNode; isClerkActive: bo
                 if (data) {
                   setUser(data);
                   setToken(storedToken);
+                  saveToken(storedToken, data);
                 }
               }
             })

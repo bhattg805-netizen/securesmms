@@ -2736,6 +2736,7 @@ router.get('/user/announcements', requireAuth, async (req: AuthRequest, res) => 
 });
 
 // In-memory cache for ultra-fast instant category & service delivery (sub-millisecond response)
+const CATALOG_CACHE_TTL_MS = 60_000;
 let cachedCategoriesList: any[] | null = null;
 let cachedCategoriesTimestamp = 0;
 let cachedServicesList: any[] | null = null;
@@ -2748,49 +2749,84 @@ export function invalidateCatalogCache() {
   cachedServicesTimestamp = 0;
 }
 
-// Get User's Categories (real-time sync with database)
+async function loadActiveCategoriesCached(forceRefresh = false) {
+  const now = Date.now();
+  if (!forceRefresh && cachedCategoriesList && now - cachedCategoriesTimestamp < CATALOG_CACHE_TTL_MS) {
+    return cachedCategoriesList;
+  }
+  const activeCategories = await db
+    .select()
+    .from(categories)
+    .where(eq(categories.status, 'active'))
+    .orderBy(categories.sortOrder);
+
+  cachedCategoriesList = activeCategories;
+  cachedCategoriesTimestamp = Date.now();
+  return activeCategories;
+}
+
+async function loadActiveServicesCached(forceRefresh = false) {
+  const now = Date.now();
+  if (!forceRefresh && cachedServicesList && now - cachedServicesTimestamp < CATALOG_CACHE_TTL_MS) {
+    return cachedServicesList;
+  }
+  const activeServices = await db
+    .select({
+      id: services.id,
+      categoryId: services.categoryId,
+      name: services.name,
+      description: services.description,
+      pricePerThousand: services.pricePerThousand,
+      minAmount: services.minAmount,
+      maxAmount: services.maxAmount,
+      status: services.status,
+      icon: services.icon,
+      categoryName: categories.name,
+      categoryIcon: categories.icon,
+    })
+    .from(services)
+    .leftJoin(categories, eq(services.categoryId, categories.id))
+    .where(eq(services.status, 'active'))
+    .orderBy(services.id);
+
+  cachedServicesList = activeServices;
+  cachedServicesTimestamp = Date.now();
+  return activeServices;
+}
+
+// Combined User Catalog (Categories + Services in a single sub-millisecond cached response)
+router.get('/user/catalog', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const forceRefresh = req.query.refresh === '1';
+    const [activeCategories, activeServices] = await Promise.all([
+      loadActiveCategoriesCached(forceRefresh),
+      loadActiveServicesCached(forceRefresh),
+    ]);
+    res.setHeader('Cache-Control', 'private, max-age=15, stale-while-revalidate=60');
+    res.json({ categories: activeCategories, services: activeServices });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to retrieve catalog.' });
+  }
+});
+
+// Get User's Categories (real-time sync with in-memory cache)
 router.get('/user/categories', requireAuth, async (req: AuthRequest, res) => {
   try {
-    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-    const activeCategories = await db
-      .select()
-      .from(categories)
-      .where(eq(categories.status, 'active'))
-      .orderBy(categories.sortOrder);
-
-    cachedCategoriesList = activeCategories;
-    cachedCategoriesTimestamp = Date.now();
+    const forceRefresh = req.query.refresh === '1';
+    const activeCategories = await loadActiveCategoriesCached(forceRefresh);
+    res.setHeader('Cache-Control', 'private, max-age=15, stale-while-revalidate=60');
     res.json(activeCategories);
   } catch (error) {
     res.status(500).json({ error: 'Failed to retrieve categories.' });
   }
 });
 
-// Get User's Services (real-time sync with database)
+// Get User's Services (real-time sync with in-memory cache)
 router.get('/user/services', requireAuth, async (req: AuthRequest, res) => {
   try {
-    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-    const activeServices = await db
-      .select({
-        id: services.id,
-        categoryId: services.categoryId,
-        name: services.name,
-        description: services.description,
-        pricePerThousand: services.pricePerThousand,
-        minAmount: services.minAmount,
-        maxAmount: services.maxAmount,
-        status: services.status,
-        icon: services.icon,
-        categoryName: categories.name,
-        categoryIcon: categories.icon,
-      })
-      .from(services)
-      .leftJoin(categories, eq(services.categoryId, categories.id))
-      .where(eq(services.status, 'active'))
-      .orderBy(services.id);
-
-    cachedServicesList = activeServices;
-    cachedServicesTimestamp = Date.now();
+    const forceRefresh = req.query.refresh === '1';
+    const activeServices = await loadActiveServicesCached(forceRefresh);
+    res.setHeader('Cache-Control', 'private, max-age=15, stale-while-revalidate=60');
     res.json(activeServices);
   } catch (error) {
     res.status(500).json({ error: 'Failed to retrieve services.' });
@@ -4838,20 +4874,6 @@ router.get('/user/affiliate', requireAuth, async (req: AuthRequest, res) => {
 // Admin: Get Stats & Analytics
 router.get('/admin/stats', requireAdmin, async (req: AuthRequest, res) => {
   try {
-    // Total users count
-    const totalUsers = await db.select({ count: sql<number>`count(*)` }).from(users);
-    // Total orders count and summation of charge
-    const totalOrders = await db.select({
-      count: sql<number>`count(*)`,
-      totalSpent: sql<number>`COALESCE(sum(${orders.charge}), 0)`,
-      activeSpent: sql<number>`COALESCE(sum(CASE WHEN ${orders.status} NOT IN ('cancelled', 'refunded') THEN ${orders.charge} ELSE 0 END), 0)`,
-    }).from(orders);
-
-    // Payments totals (exclude internal refunds)
-    const totalDeposits = await db.select({
-      total: sql<number>`COALESCE(sum(CASE WHEN ${payments.paymentMethod} != 'Refund' THEN ${payments.amount} ELSE 0 END), 0)`,
-    }).from(payments).where(eq(payments.status, 'completed'));
-
     // Today in IST (Indian Standard Time: UTC + 5:30)
     const now = new Date();
     const istOffsetMs = 5.5 * 60 * 60 * 1000;
@@ -4861,39 +4883,50 @@ router.get('/admin/stats', requireAdmin, async (req: AuthRequest, res) => {
     const startOfTodayUtc = new Date(istStart.getTime() - istOffsetMs);
     const endOfTodayUtc = new Date(startOfTodayUtc.getTime() + 24 * 60 * 60 * 1000);
 
-    // Today's Orders & Revenue (IST timezone)
-    const todayOrders = await db.select({
-      count: sql<number>`count(*)`,
-      todayRevenue: sql<number>`COALESCE(sum(CASE WHEN ${orders.status} NOT IN ('cancelled', 'refunded') THEN ${orders.charge} ELSE 0 END), 0)`,
-    }).from(orders)
-    .where(and(
-      gte(orders.createdAt, startOfTodayUtc),
-      lt(orders.createdAt, endOfTodayUtc)
-    ));
-
-    // Today's Completed Payments / Funds Added (IST timezone, exclude internal refunds)
-    const todayPayments = await db.select({
-      count: sql<number>`count(*)`,
-      todayDeposits: sql<number>`COALESCE(sum(CASE WHEN ${payments.paymentMethod} != 'Refund' THEN ${payments.amount} ELSE 0 END), 0)`,
-    }).from(payments)
-    .where(and(
-      eq(payments.status, 'completed'),
-      ne(payments.paymentMethod, 'Refund'),
-      gte(payments.createdAt, startOfTodayUtc),
-      lt(payments.createdAt, endOfTodayUtc)
-    ));
-
-    // Status distributions
-    const orderStatuses = await db.select({
-      status: orders.status,
-      count: sql<number>`count(*)`,
-    }).from(orders).groupBy(orders.status);
-
-    // Pending deposits awaiting admin approval
-    const pendingDeposits = await db.select({
-      count: sql<number>`count(*)`,
-      totalPendingAmount: sql<number>`COALESCE(sum(${payments.amount}), 0)`,
-    }).from(payments).where(eq(payments.status, 'pending'));
+    // Execute all dashboard aggregation queries in parallel for fast admin load
+    const [
+      totalUsers,
+      totalOrders,
+      totalDeposits,
+      todayOrders,
+      todayPayments,
+      orderStatuses,
+      pendingDeposits,
+    ] = await Promise.all([
+      db.select({ count: sql<number>`count(*)` }).from(users),
+      db.select({
+        count: sql<number>`count(*)`,
+        totalSpent: sql<number>`COALESCE(sum(${orders.charge}), 0)`,
+        activeSpent: sql<number>`COALESCE(sum(CASE WHEN ${orders.status} NOT IN ('cancelled', 'refunded') THEN ${orders.charge} ELSE 0 END), 0)`,
+      }).from(orders),
+      db.select({
+        total: sql<number>`COALESCE(sum(CASE WHEN ${payments.paymentMethod} != 'Refund' THEN ${payments.amount} ELSE 0 END), 0)`,
+      }).from(payments).where(eq(payments.status, 'completed')),
+      db.select({
+        count: sql<number>`count(*)`,
+        todayRevenue: sql<number>`COALESCE(sum(CASE WHEN ${orders.status} NOT IN ('cancelled', 'refunded') THEN ${orders.charge} ELSE 0 END), 0)`,
+      }).from(orders).where(and(
+        gte(orders.createdAt, startOfTodayUtc),
+        lt(orders.createdAt, endOfTodayUtc)
+      )),
+      db.select({
+        count: sql<number>`count(*)`,
+        todayDeposits: sql<number>`COALESCE(sum(CASE WHEN ${payments.paymentMethod} != 'Refund' THEN ${payments.amount} ELSE 0 END), 0)`,
+      }).from(payments).where(and(
+        eq(payments.status, 'completed'),
+        ne(payments.paymentMethod, 'Refund'),
+        gte(payments.createdAt, startOfTodayUtc),
+        lt(payments.createdAt, endOfTodayUtc)
+      )),
+      db.select({
+        status: orders.status,
+        count: sql<number>`count(*)`,
+      }).from(orders).groupBy(orders.status),
+      db.select({
+        count: sql<number>`count(*)`,
+        totalPendingAmount: sql<number>`COALESCE(sum(${payments.amount}), 0)`,
+      }).from(payments).where(eq(payments.status, 'pending')),
+    ]);
 
     res.json({
       usersCount: Number(totalUsers[0]?.count || 0),
@@ -6117,6 +6150,7 @@ router.post('/admin/services/import-bulk', requireAdmin, async (req: AuthRequest
       results.push(insertedSrv);
     }
 
+    invalidateCatalogCache();
     res.json({ success: true, count: results.length });
   } catch (error: any) {
     console.error('Failed bulk-importing provider services:', error);
@@ -6276,6 +6310,7 @@ router.post('/admin/services/seller-sync', requireAdmin, async (req: AuthRequest
       }
     }
 
+    invalidateCatalogCache();
     await logActivity(req.user?.id || null, 'Seller Sync', `Synced SMM Provider ${provider.name}. Added: ${addedCount}, Updated: ${updatedCount}, Skipped: ${skippedCount}`, req.ip);
 
     res.json({

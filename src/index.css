@@ -30,6 +30,9 @@ body {
   transition: background-color 0.3s ease, color 0.3s ease;
   min-height: 100vh;
   min-height: 100dvh;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 
 /* Touch-friendly scrolling & utility classes */
@@ -703,6 +706,63 @@ body {
 [data-theme="light"] textarea:focus {
   border-color: #4f46e5 !important;
   box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.15) !important;
+}
+
+/* ==========================================================================
+   User Panel Typography & Contrast Clarity (Cream & Dark Modes)
+   ========================================================================== */
+.user-panel-cream,
+.user-panel-dark {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+/* Ensure muted labels and accent prices are crisp and readable on Cream/White */
+.user-panel-cream main .text-gray-400,
+.user-panel-cream main .text-stone-400 {
+  color: #57534e !important;
+}
+
+.user-panel-cream main .text-gray-500,
+.user-panel-cream main .text-stone-500 {
+  color: #44403c !important;
+}
+
+.user-panel-cream main .text-emerald-400 {
+  color: #047857 !important;
+}
+
+.user-panel-cream main .text-teal-400 {
+  color: #0f766e !important;
+}
+
+.user-panel-cream main .text-amber-400 {
+  color: #b45309 !important;
+}
+
+.user-panel-cream main .text-blue-400 {
+  color: #1d4ed8 !important;
+}
+
+/* Preserve bright text inside explicitly dark/gradient cards & code blocks */
+.user-panel-cream main .bg-gradient-to-r .text-gray-400,
+.user-panel-cream main .bg-\[\#FF3030\] .text-gray-400,
+.user-panel-cream main pre .text-gray-400,
+.user-panel-cream main pre .text-emerald-400,
+.user-panel-cream main .bg-\[\#111827\] .text-emerald-400,
+.user-panel-cream main .bg-\[\#0f151b\] .text-emerald-400 {
+  color: #34d399 !important;
+}
+
+/* Improve secondary text legibility in User Panel Dark Mode */
+.user-panel-dark main .text-stone-500 {
+  color: #9ca3af !important;
+}
+
+.user-panel-dark main .text-gray-400 {
+  color: #b3b9c5 !important;
 }
 
 /* Platform Marquee Animation */

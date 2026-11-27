@@ -3,16 +3,19 @@ import { AuthProvider, useAuth } from './context/AuthContext.tsx';
 import { LoginPage } from './components/LoginPage.tsx';
 import { RefreshCw, ShieldAlert } from 'lucide-react';
 import { applyThemeVariables } from './lib/theme.ts';
-import { getApiUrl, safeParseResponse, fetchPublicSettings } from './lib/api.ts';
+import { getApiUrl, safeParseResponse, fetchPublicSettings, prefetchUserCatalog } from './lib/api.ts';
 import { updateSeoMetadata, PAGE_SEO_REGISTRY } from './utils/seo.ts';
 import { BharatPeApiLookup } from './components/BharatPeApiLookup.tsx';
 
-// Code-split heavy dashboards to keep initial mobile bundle ultra-light and blazing fast (<1.2s)
+// Code-split heavy dashboards with eager preloading hooks so switching/opening is instant
+const loadUserDashboardChunk = () => import('./components/UserDashboard.tsx');
+const loadAdminDashboardChunk = () => import('./components/AdminDashboard.tsx');
+
 const UserDashboard = lazy(() =>
-  import('./components/UserDashboard.tsx').then((m) => ({ default: m.UserDashboard }))
+  loadUserDashboardChunk().then((m) => ({ default: m.UserDashboard }))
 );
 const AdminDashboard = lazy(() =>
-  import('./components/AdminDashboard.tsx').then((m) => ({ default: m.AdminDashboard }))
+  loadAdminDashboardChunk().then((m) => ({ default: m.AdminDashboard }))
 );
 
 function isSuperAdminUser(u: any, fallbackAdminEmail = 'bhattg805@gmail.com'): boolean {
@@ -93,6 +96,12 @@ function AppContent() {
     }
     if (!active) {
       // Re-sync public settings and catalog when switching from Admin to User view
+      loadUserDashboardChunk();
+      if (token) {
+        prefetchUserCatalog(token, { force: true }).then(() => {
+          window.dispatchEvent(new Event('youthsmm_catalog_updated'));
+        });
+      }
       try {
         localStorage.removeItem('youthsmm_cached_services');
         localStorage.removeItem('youthsmm_cached_services_v2');
@@ -104,8 +113,32 @@ function AppContent() {
       fetchPublicSettings().then((data) => {
         if (data) setPublicSettings(data);
       });
+    } else {
+      loadAdminDashboardChunk();
     }
   };
+
+  // Eagerly preload dashboard JS chunk & prefetch user catalog in parallel on mount/session ready
+  useEffect(() => {
+    const activeToken =
+      token ||
+      (typeof window !== 'undefined'
+        ? localStorage.getItem('smm_auth_token') ||
+          localStorage.getItem('youthsmm_token') ||
+          localStorage.getItem('auth_token')
+        : null);
+
+    if (!activeToken) return;
+
+    if (adminActive && isSuperAdminUser(user, adminEmail)) {
+      loadAdminDashboardChunk();
+      // Keep UserDashboard warm in background for quick Admin -> User toggle
+      loadUserDashboardChunk();
+    } else {
+      loadUserDashboardChunk();
+      prefetchUserCatalog(activeToken);
+    }
+  }, [token, user, adminActive, adminEmail]);
 
   // Fetch and apply public settings
   useEffect(() => {
