@@ -2314,7 +2314,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
 
                 <form onSubmit={handlePlaceOrder} className="space-y-5">
                   {/* Search Bar Above Category */}
-                  <div ref={quickSearchRef} className={`relative ${isQuickSearchOpen ? 'z-[80]' : 'z-10'}`}>
+                  <div ref={quickSearchRef} className={`relative ${isQuickSearchOpen ? 'z-30' : 'z-10'}`}>
                     <label className={`block text-[11px] font-extrabold uppercase tracking-wider mb-2 ${isDarkMode ? 'text-gray-400' : 'text-stone-500'}`}>
                       Search Category / Service
                     </label>
@@ -2363,7 +2363,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                           animate={{ opacity: 1, y: 0, scale: 1 }}
                           exit={{ opacity: 0, y: 6, scale: 0.98 }}
                           transition={{ duration: 0.15 }}
-                          className={`absolute left-0 right-0 top-full mt-2 z-[90] rounded-2xl border shadow-2xl overflow-hidden backdrop-blur-md max-h-[min(320px,52dvh)] sm:max-h-72 overflow-y-auto overscroll-contain p-1.5 pb-3 space-y-1 ${
+                          className={`absolute left-0 right-0 top-full mt-2 z-30 rounded-2xl border shadow-2xl overflow-hidden backdrop-blur-md max-h-[min(320px,52dvh)] sm:max-h-72 overflow-y-auto overscroll-contain p-1.5 pb-3 space-y-1 ${
                             isDarkMode
                               ? 'bg-[#1C1C1C] border-[#2A2A2A] text-white shadow-2xl'
                               : 'bg-[#FFFDF9]/98 border-[#EAE3D2] text-stone-900'
@@ -2433,7 +2433,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                   </div>
 
                   {/* Step 2: Category Dropdown with Animated Platform/Category Logo */}
-                  <div ref={categoryDropdownRef} className={`relative ${isCategoryDropdownOpen ? 'z-[80]' : 'z-10'}`}>
+                  <div ref={categoryDropdownRef} className={`relative ${isCategoryDropdownOpen ? 'z-30' : 'z-10'}`}>
                     <label className={`block text-[11px] font-extrabold uppercase tracking-wider mb-2 ${isDarkMode ? 'text-gray-400' : 'text-stone-500'}`}>
                       Step 2: Category
                     </label>
@@ -2489,7 +2489,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                           animate={{ opacity: 1, y: 0, scale: 1 }}
                           exit={{ opacity: 0, y: 6, scale: 0.98 }}
                           transition={{ duration: 0.15 }}
-                          className={`absolute left-0 right-0 top-full mt-2 z-[90] rounded-2xl border shadow-2xl overflow-hidden backdrop-blur-md ${
+                          className={`absolute left-0 right-0 top-full mt-2 z-30 rounded-2xl border shadow-2xl overflow-hidden backdrop-blur-md ${
                             isDarkMode
                               ? 'bg-[#1C1C1C] border-[#2A2A2A] text-white shadow-2xl'
                               : 'bg-[#FFFDF9]/98 border-[#EAE3D2] text-stone-900'
@@ -2561,7 +2561,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                   </div>
 
                   {/* Step 3: Service Dropdown */}
-                  <div ref={serviceDropdownRef} className={`relative ${isServiceDropdownOpen ? 'z-[80]' : 'z-10'}`}>
+                  <div ref={serviceDropdownRef} className={`relative ${isServiceDropdownOpen ? 'z-30' : 'z-10'}`}>
                     <label className={`block text-[11px] font-extrabold uppercase tracking-wider mb-2 ${isDarkMode ? 'text-gray-400' : 'text-stone-500'}`}>
                       Step 3: Service
                     </label>
@@ -2616,7 +2616,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                           animate={{ opacity: 1, y: 0, scale: 1 }}
                           exit={{ opacity: 0, y: 6, scale: 0.98 }}
                           transition={{ duration: 0.15 }}
-                          className={`absolute left-0 right-0 top-full mt-2 z-[90] rounded-2xl border shadow-2xl overflow-hidden backdrop-blur-md ${
+                          className={`absolute left-0 right-0 top-full mt-2 z-30 rounded-2xl border shadow-2xl overflow-hidden backdrop-blur-md ${
                             isDarkMode
                               ? 'bg-[#1C1C1C] border-[#2A2A2A] text-white shadow-2xl'
                               : 'bg-[#FFFDF9]/98 border-[#EAE3D2] text-stone-900'
