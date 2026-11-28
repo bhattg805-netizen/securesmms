@@ -491,9 +491,31 @@ function evaluateAggregateExpr(rows: any[], expr: string, params: any[]): any {
 
 // Function to apply SET updates to a record
 function applySetClause(record: any, queryText: string, params: any[]) {
-  const setMatch = queryText.match(/set\s+(.*?)(?:\s+where|\s+returning|$)/i);
+  const setMatch = queryText.match(/set\s+([\s\S]*?)(?:\s+where|\s+returning|$)/i);
   if (setMatch) {
-    const setClause = setMatch[1];
+    const setClause = setMatch[1].trim();
+    const caseMatch = setClause.match(/^"?([a-zA-Z0-9_]+)"?\s*=\s*case\s+(?:[a-zA-Z0-9_]+\.)?"?([a-zA-Z0-9_]+)"?\s+([\s\S]+?)\s+end$/i);
+    if (caseMatch) {
+      const targetCol = caseMatch[1];
+      const switchCol = caseMatch[2];
+      const switchVal = getValueForCol(record, { col: switchCol });
+      const whenRegex = /when\s+(\$\d+|'[^']*'|\d+)\s+then\s+(\$\d+|'[^']*'|-?\d+(?:\.\d+)?|null)/gi;
+      let wm: RegExpExecArray | null;
+      while ((wm = whenRegex.exec(caseMatch[3])) !== null) {
+        const whenVal = resolveLiteralOrParam(wm[1], params);
+        if (compareValues(switchVal, whenVal, '=')) {
+          const thenVal = resolveLiteralOrParam(wm[2], params);
+          record[targetCol] = thenVal;
+          const camel = targetCol.replace(/_([a-z])/g, (_, l) => l.toUpperCase());
+          record[camel] = thenVal;
+          break;
+        }
+      }
+      record.updatedAt = new Date();
+      record.updated_at = new Date();
+      return;
+    }
+
     const regex = /"?([a-zA-Z0-9_]+)"?\s*=\s*(?:\$(\d+)|([^\s,]+))/g;
     let m: RegExpExecArray | null;
     while ((m = regex.exec(setClause)) !== null) {
@@ -572,6 +594,8 @@ export function executeInMemoryQuery(queryText: string, params: any[] = [], isAr
         const prov = memoryStore.providers.find((p) => p.id === (s.providerId || s.provider_id));
         return {
           ...s,
+          sortOrder: s.sortOrder ?? s.sort_order ?? 0,
+          sort_order: s.sort_order ?? s.sortOrder ?? 0,
           categoryName: cat?.name || s.categoryName || 'General',
           category_name: cat?.name || s.categoryName || 'General',
           categoryIcon: cat?.icon || s.categoryIcon || 'globe',
@@ -635,20 +659,29 @@ export function executeInMemoryQuery(queryText: string, params: any[] = [], isAr
       }
     }
 
-    // Handle ORDER BY (basic)
-    const orderMatch = queryText.match(/\border\s+by\s+(?:[a-zA-Z0-9_]+\.)?"?([a-zA-Z0-9_]+)"?\s*(asc|desc)?/i);
-    if (orderMatch) {
-      const orderCol = orderMatch[1];
-      const isDesc = (orderMatch[2] || 'asc').toLowerCase() === 'desc';
-      rows.sort((a, b) => {
-        const va = getValueForCol(a, { col: orderCol });
-        const vb = getValueForCol(b, { col: orderCol });
-        if (va === vb) return 0;
-        if (va === null || va === undefined) return 1;
-        if (vb === null || vb === undefined) return -1;
-        const cmp = va > vb ? 1 : -1;
-        return isDesc ? -cmp : cmp;
-      });
+    // Handle ORDER BY (multi-column)
+    const orderBySection = queryText.match(/\border\s+by\s+([\s\S]+?)(?:\s+limit\b|\s+offset\b|$)/i);
+    if (orderBySection) {
+      const orderTerms = splitTopLevelCommas(orderBySection[1])
+        .map((term) => {
+          const m = term.trim().match(/^(?:[a-zA-Z0-9_]+\.)?"?([a-zA-Z0-9_]+)"?(?:\s+(asc|desc))?$/i);
+          return m ? { col: m[1], isDesc: (m[2] || 'asc').toLowerCase() === 'desc' } : null;
+        })
+        .filter(Boolean) as { col: string; isDesc: boolean }[];
+      if (orderTerms.length > 0) {
+        rows.sort((a, b) => {
+          for (const term of orderTerms) {
+            const va = getValueForCol(a, { col: term.col });
+            const vb = getValueForCol(b, { col: term.col });
+            if (va === vb) continue;
+            if (va === null || va === undefined) return 1;
+            if (vb === null || vb === undefined) return -1;
+            const cmp = va > vb ? 1 : -1;
+            return term.isDesc ? -cmp : cmp;
+          }
+          return 0;
+        });
+      }
     }
 
     const selectedCols = extractSelectedColumns(queryText);
@@ -985,7 +1018,8 @@ export async function ensureSchemaReady(rawQueryFn: (sql: string) => Promise<any
       `ALTER TABLE providers ADD COLUMN IF NOT EXISTS balance DOUBLE PRECISION NOT NULL DEFAULT 0.0`,
       `CREATE TABLE IF NOT EXISTS categories (id SERIAL PRIMARY KEY, name TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active', sort_order INTEGER NOT NULL DEFAULT 0, icon TEXT, created_at TIMESTAMP NOT NULL DEFAULT NOW())`,
       `ALTER TABLE categories ADD COLUMN IF NOT EXISTS icon TEXT`,
-      `CREATE TABLE IF NOT EXISTS services (id SERIAL PRIMARY KEY, category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE, name TEXT NOT NULL, description TEXT, price_per_thousand DOUBLE PRECISION NOT NULL, min_amount INTEGER NOT NULL DEFAULT 10, max_amount INTEGER NOT NULL DEFAULT 10000, status TEXT NOT NULL DEFAULT 'active', provider_id INTEGER REFERENCES providers(id) ON DELETE SET NULL, provider_service_id TEXT, icon TEXT, created_at TIMESTAMP NOT NULL DEFAULT NOW())`,
+      `CREATE TABLE IF NOT EXISTS services (id SERIAL PRIMARY KEY, category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE, name TEXT NOT NULL, description TEXT, price_per_thousand DOUBLE PRECISION NOT NULL, min_amount INTEGER NOT NULL DEFAULT 10, max_amount INTEGER NOT NULL DEFAULT 10000, status TEXT NOT NULL DEFAULT 'active', provider_id INTEGER REFERENCES providers(id) ON DELETE SET NULL, provider_service_id TEXT, sort_order INTEGER NOT NULL DEFAULT 0, icon TEXT, created_at TIMESTAMP NOT NULL DEFAULT NOW())`,
+      `ALTER TABLE services ADD COLUMN IF NOT EXISTS sort_order INTEGER NOT NULL DEFAULT 0`,
       `ALTER TABLE services ADD COLUMN IF NOT EXISTS icon TEXT`,
       `CREATE TABLE IF NOT EXISTS orders (id SERIAL PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, service_id INTEGER REFERENCES services(id) ON DELETE SET NULL, service_name TEXT, link TEXT NOT NULL, quantity INTEGER NOT NULL, charge DOUBLE PRECISION NOT NULL, status TEXT NOT NULL DEFAULT 'pending', start_count INTEGER NOT NULL DEFAULT 0, remains INTEGER NOT NULL DEFAULT 0, provider_order_id TEXT, refill_status TEXT NOT NULL DEFAULT 'none', created_at TIMESTAMP NOT NULL DEFAULT NOW())`,
       `ALTER TABLE orders ADD COLUMN IF NOT EXISTS service_name TEXT`,

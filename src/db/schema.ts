@@ -55,6 +55,7 @@ export const services = pgTable('services', {
   status: text('status').default('active').notNull(), // 'active', 'inactive'
   providerId: integer('provider_id').references(() => providers.id, { onDelete: 'set null' }),
   providerServiceId: text('provider_service_id'),
+  sortOrder: integer('sort_order').default(0).notNull(),
   icon: text('icon'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });

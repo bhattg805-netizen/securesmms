@@ -55,6 +55,7 @@ export interface Service {
   categoryIcon?: string | null;
   providerId: number | null;
   providerServiceId: string | null;
+  sortOrder?: number;
   icon?: string | null;
 }
 

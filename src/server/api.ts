@@ -2339,6 +2339,7 @@ router.get(['/services/public', '/services', '/public/services'], async (req, re
         minAmount: services.minAmount,
         maxAmount: services.maxAmount,
         status: services.status,
+        sortOrder: services.sortOrder,
         categoryName: categories.name,
         categoryIcon: categories.icon,
         icon: services.icon,
@@ -2346,7 +2347,7 @@ router.get(['/services/public', '/services', '/public/services'], async (req, re
       .from(services)
       .innerJoin(categories, eq(services.categoryId, categories.id))
       .where(eq(services.status, 'active'))
-      .orderBy(categories.sortOrder, services.id);
+      .orderBy(categories.sortOrder, categories.id, services.sortOrder, services.id);
     res.json(list);
   } catch (error) {
     console.error('Error fetching public services:', error);
@@ -2758,7 +2759,7 @@ async function loadActiveCategoriesCached(forceRefresh = false) {
     .select()
     .from(categories)
     .where(eq(categories.status, 'active'))
-    .orderBy(categories.sortOrder);
+    .orderBy(categories.sortOrder, categories.id);
 
   cachedCategoriesList = activeCategories;
   cachedCategoriesTimestamp = Date.now();
@@ -2780,6 +2781,7 @@ async function loadActiveServicesCached(forceRefresh = false) {
       minAmount: services.minAmount,
       maxAmount: services.maxAmount,
       status: services.status,
+      sortOrder: services.sortOrder,
       icon: services.icon,
       categoryName: categories.name,
       categoryIcon: categories.icon,
@@ -2787,7 +2789,7 @@ async function loadActiveServicesCached(forceRefresh = false) {
     .from(services)
     .leftJoin(categories, eq(services.categoryId, categories.id))
     .where(eq(services.status, 'active'))
-    .orderBy(services.id);
+    .orderBy(services.sortOrder, services.id);
 
   cachedServicesList = activeServices;
   cachedServicesTimestamp = Date.now();
@@ -5685,6 +5687,9 @@ router.post('/admin/services', requireAdmin, async (req: AuthRequest, res) => {
       return res.status(400).json({ error: 'Category ID, Name and Price are required.' });
     }
 
+    const existingServices = await db.select({ sortOrder: services.sortOrder }).from(services);
+    const maxSort = existingServices.reduce((max, s) => Math.max(max, Number(s.sortOrder) || 0), 0);
+
     await db.insert(services).values({
       categoryId: Number(categoryId),
       name,
@@ -5694,6 +5699,7 @@ router.post('/admin/services', requireAdmin, async (req: AuthRequest, res) => {
       maxAmount: Number(maxAmount || 10000),
       providerId: providerId ? Number(providerId) : null,
       providerServiceId: providerServiceId ? String(providerServiceId) : null,
+      sortOrder: maxSort + 1,
       icon: icon || null,
       status: 'active',
     });
@@ -5734,6 +5740,7 @@ router.get('/admin/categories', requireAdmin, async (req: AuthRequest, res) => {
       servicesCount: countMap[c.id] || 0,
     }));
 
+    res.setHeader('Cache-Control', 'no-store');
     res.json(result);
   } catch (error) {
     console.error('Failed to get admin categories:', error);
@@ -5746,10 +5753,13 @@ router.post('/admin/categories', requireAdmin, async (req: AuthRequest, res) => 
     const { name, icon } = req.body;
     if (!name) return res.status(400).json({ error: 'Name is required' });
 
+    const existingCats = await db.select({ sortOrder: categories.sortOrder }).from(categories);
+    const maxSort = existingCats.reduce((max, c) => Math.max(max, Number(c.sortOrder) || 0), 0);
+
     await db.insert(categories).values({
       name,
       status: 'active',
-      sortOrder: 1,
+      sortOrder: maxSort + 1,
       icon: icon || null,
     });
 
@@ -5757,6 +5767,45 @@ router.post('/admin/categories', requireAdmin, async (req: AuthRequest, res) => 
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: 'Failed to create category.' });
+  }
+});
+
+// Admin: Reorder Categories
+router.post('/admin/categories/reorder', requireAdmin, async (req: AuthRequest, res) => {
+  try {
+    const { orderedIds } = req.body;
+    if (!Array.isArray(orderedIds) || orderedIds.length === 0) {
+      return res.status(400).json({ error: 'orderedIds array is required.' });
+    }
+
+    const cleanIds = Array.from(
+      new Set(orderedIds.map((id: any) => parseInt(String(id), 10)).filter((id: number) => !isNaN(id) && id > 0))
+    );
+    if (cleanIds.length === 0) {
+      return res.status(400).json({ error: 'No valid category IDs provided.' });
+    }
+
+    const CHUNK_SIZE = 400;
+    for (let offset = 0; offset < cleanIds.length; offset += CHUNK_SIZE) {
+      const chunk = cleanIds.slice(offset, offset + CHUNK_SIZE);
+      const caseSql = sql.join(
+        chunk.map((id, idx) => sql`WHEN ${id} THEN ${offset + idx + 1}`),
+        sql` `
+      );
+      const inSql = sql.join(
+        chunk.map((id) => sql`${id}`),
+        sql`, `
+      );
+      await db.execute(
+        sql`UPDATE categories SET sort_order = CASE id ${caseSql} ELSE sort_order END WHERE id IN (${inSql})`
+      );
+    }
+
+    invalidateCatalogCache();
+    res.json({ success: true, count: cleanIds.length });
+  } catch (error) {
+    console.error('Failed to reorder categories:', error);
+    res.status(500).json({ error: 'Failed to reorder categories.' });
   }
 });
 
@@ -6448,15 +6497,56 @@ router.get('/admin/services', requireAdmin, async (req: AuthRequest, res) => {
         status: services.status,
         providerId: services.providerId,
         providerServiceId: services.providerServiceId,
+        sortOrder: services.sortOrder,
         icon: services.icon,
         categoryName: categories.name,
       })
       .from(services)
       .innerJoin(categories, eq(services.categoryId, categories.id))
-      .orderBy(services.id);
+      .orderBy(services.sortOrder, services.id);
+    res.setHeader('Cache-Control', 'no-store');
     res.json(list);
   } catch (error) {
     res.status(500).json({ error: 'Failed to retrieve admin services.' });
+  }
+});
+
+// Admin: Reorder Services
+router.post('/admin/services/reorder', requireAdmin, async (req: AuthRequest, res) => {
+  try {
+    const { orderedIds } = req.body;
+    if (!Array.isArray(orderedIds) || orderedIds.length === 0) {
+      return res.status(400).json({ error: 'orderedIds array is required.' });
+    }
+
+    const cleanIds = Array.from(
+      new Set(orderedIds.map((id: any) => parseInt(String(id), 10)).filter((id: number) => !isNaN(id) && id > 0))
+    );
+    if (cleanIds.length === 0) {
+      return res.status(400).json({ error: 'No valid service IDs provided.' });
+    }
+
+    const CHUNK_SIZE = 400;
+    for (let offset = 0; offset < cleanIds.length; offset += CHUNK_SIZE) {
+      const chunk = cleanIds.slice(offset, offset + CHUNK_SIZE);
+      const caseSql = sql.join(
+        chunk.map((id, idx) => sql`WHEN ${id} THEN ${offset + idx + 1}`),
+        sql` `
+      );
+      const inSql = sql.join(
+        chunk.map((id) => sql`${id}`),
+        sql`, `
+      );
+      await db.execute(
+        sql`UPDATE services SET sort_order = CASE id ${caseSql} ELSE sort_order END WHERE id IN (${inSql})`
+      );
+    }
+
+    invalidateCatalogCache();
+    res.json({ success: true, count: cleanIds.length });
+  } catch (error) {
+    console.error('Failed to reorder services:', error);
+    res.status(500).json({ error: 'Failed to reorder services.' });
   }
 });
 
@@ -6464,7 +6554,7 @@ router.get('/admin/services', requireAdmin, async (req: AuthRequest, res) => {
 router.put('/admin/services/:id', requireAdmin, async (req: AuthRequest, res) => {
   try {
     const srvId = parseInt(req.params.id);
-    const { categoryId, name, description, pricePerThousand, minAmount, maxAmount, providerId, providerServiceId, status, icon } = req.body;
+    const { categoryId, name, description, pricePerThousand, minAmount, maxAmount, providerId, providerServiceId, status, sortOrder, icon } = req.body;
 
     const existing = await db
       .select()
@@ -6484,6 +6574,7 @@ router.put('/admin/services/:id', requireAdmin, async (req: AuthRequest, res) =>
     if (minAmount !== undefined) updateFields.minAmount = Number(minAmount);
     if (maxAmount !== undefined) updateFields.maxAmount = Number(maxAmount);
     if (status !== undefined) updateFields.status = status;
+    if (sortOrder !== undefined) updateFields.sortOrder = typeof sortOrder === 'number' ? sortOrder : (parseInt(sortOrder) || 0);
     if (icon !== undefined) updateFields.icon = icon || null;
     
     // Support linking to provider
@@ -6495,6 +6586,7 @@ router.put('/admin/services/:id', requireAdmin, async (req: AuthRequest, res) =>
       .set(updateFields)
       .where(eq(services.id, srvId));
 
+    invalidateCatalogCache();
     await logActivity(req.user?.id || null, 'Update Service', `Updated service ID: ${srvId}`, req.ip);
     res.json({ success: true });
   } catch (error) {

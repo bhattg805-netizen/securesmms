@@ -69,6 +69,8 @@ import {
   Package,
   ExternalLink,
   ArrowRight,
+  ArrowUp,
+  ArrowDown,
   Eye,
   Info,
 } from 'lucide-react';
@@ -129,6 +131,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
   const [ordersList, setOrdersList] = useState<Order[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [services, setServices] = useState<Service[]>([]);
+  const categoriesRef = useRef<Category[]>([]);
+  const servicesRef = useRef<Service[]>([]);
+  const categoryReorderQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const serviceReorderQueueRef = useRef<Promise<void>>(Promise.resolve());
   const [coupons, setCoupons] = useState<Coupon[]>([]);
   const [tickets, setTickets] = useState<TicketType[]>([]);
   const [logs, setLogs] = useState<ActivityLog[]>([]);
@@ -796,12 +802,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
         fetchCronStatus();
       } else if (activeTab === 'services') {
         const [catRes, srvRes, provRes] = await Promise.all([
-          fetch(getApiUrl('/api/user/categories'), { headers }),
-          fetch(getApiUrl('/api/admin/services'), { headers }), // Fetch COMPLETE admin catalog (with SMM credentials)
-          fetch(getApiUrl('/api/admin/providers'), { headers }), // Fetch SMM providers list for selectors
+          fetch(getApiUrl('/api/admin/categories'), { headers, cache: 'no-store' }),
+          fetch(getApiUrl('/api/admin/services'), { headers, cache: 'no-store' }), // Fetch COMPLETE admin catalog (with SMM credentials)
+          fetch(getApiUrl('/api/admin/providers'), { headers, cache: 'no-store' }), // Fetch SMM providers list for selectors
         ]);
-        if (catRes.ok) setCategories(await catRes.json());
-        if (srvRes.ok) setServices(await srvRes.json());
+        if (catRes.ok) {
+          const catData = await catRes.json();
+          const nextCats = Array.isArray(catData) ? catData : [];
+          categoriesRef.current = nextCats;
+          setCategories(nextCats);
+        }
+        if (srvRes.ok) {
+          const srvData = await srvRes.json();
+          const nextSrvs = Array.isArray(srvData) ? srvData : [];
+          servicesRef.current = nextSrvs;
+          setServices(nextSrvs);
+        }
         if (provRes.ok) setProvidersList(await provRes.json());
       } else if (activeTab === 'coupons') {
         const res = await fetch(getApiUrl('/api/admin/coupons'), { headers });
@@ -1098,6 +1114,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
         showSuccess('Category created successfully!');
         setNewCategory('');
         setNewCategoryIcon('');
+        notifyCatalogChanged();
         fetchAdminData();
       }
     } catch (err) {
@@ -1129,6 +1146,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
         setEditingCategory(null);
         setEditingCategoryName('');
         setEditingCategoryIcon('');
+        notifyCatalogChanged();
         fetchAdminData();
       } else {
         const data = await res.json();
@@ -1181,6 +1199,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
           providerServiceId: '',
           icon: '',
         });
+        notifyCatalogChanged();
         fetchAdminData();
       } else {
         const data = await res.json();
@@ -1208,6 +1227,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
       if (res.ok) {
         showSuccess('Service updated successfully!');
         setSelectedServiceForEdit(null);
+        notifyCatalogChanged();
         fetchAdminData();
       } else {
         const data = await res.json();
@@ -1228,6 +1248,128 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
       localStorage.removeItem('youthsmm_cached_categories');
       window.dispatchEvent(new Event('youthsmm_catalog_updated'));
     } catch (_) {}
+  };
+
+  // Move Category Up/Down with optimistic update + sequential persistence
+  const handleMoveCategory = (categoryId: number, direction: 'up' | 'down') => {
+    const fullList = categoriesRef.current.length > 0 ? [...categoriesRef.current] : [...categories];
+    const q = categorySearchQuery.toLowerCase().trim();
+    const visibleList = q
+      ? fullList.filter((c) => c.name.toLowerCase().includes(q) || String(c.id).includes(q))
+      : fullList;
+
+    const visibleIdx = visibleList.findIndex((c) => c.id === categoryId);
+    if (visibleIdx < 0) return;
+
+    const targetVisibleIdx = direction === 'up' ? visibleIdx - 1 : visibleIdx + 1;
+    if (targetVisibleIdx < 0 || targetVisibleIdx >= visibleList.length) return;
+
+    const neighborId = visibleList[targetVisibleIdx].id;
+    const fullIdxA = fullList.findIndex((c) => c.id === categoryId);
+    const fullIdxB = fullList.findIndex((c) => c.id === neighborId);
+    if (fullIdxA < 0 || fullIdxB < 0) return;
+
+    const swapped = [...fullList];
+    const temp = swapped[fullIdxA];
+    swapped[fullIdxA] = swapped[fullIdxB];
+    swapped[fullIdxB] = temp;
+
+    const reindexed = swapped.map((c, idx) => ({ ...c, sortOrder: idx + 1 }));
+    categoriesRef.current = reindexed;
+    setCategories(reindexed);
+
+    const orderedIds = reindexed.map((c) => c.id);
+    categoryReorderQueueRef.current = categoryReorderQueueRef.current.then(async () => {
+      try {
+        const res = await fetch(getApiUrl('/api/admin/categories/reorder'), {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ orderedIds }),
+        });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data.error || 'Failed to save category order.');
+        }
+        notifyCatalogChanged();
+      } catch (err: any) {
+        showError(err?.message || 'Failed to save category order.');
+        fetchAdminData();
+      }
+    });
+  };
+
+  // Move Service Up/Down with optimistic update + sequential persistence
+  const handleMoveService = (serviceId: number, direction: 'up' | 'down') => {
+    const fullList = servicesRef.current.length > 0 ? [...servicesRef.current] : [...services];
+    const currentCats = categoriesRef.current.length > 0 ? categoriesRef.current : categories;
+    const q = serviceSearchQuery.toLowerCase().trim();
+
+    const visibleList = fullList.filter((srv) => {
+      if (serviceCategoryFilter && String(srv.categoryId) !== serviceCategoryFilter) {
+        return false;
+      }
+      if (serviceProviderFilter) {
+        if (serviceProviderFilter === 'manual' && srv.providerId) return false;
+        if (serviceProviderFilter !== 'manual' && String(srv.providerId) !== serviceProviderFilter) return false;
+      }
+      if (q) {
+        const matchesName = srv.name.toLowerCase().includes(q);
+        const matchesDesc = (srv.description || '').toLowerCase().includes(q);
+        const matchesId = String(srv.id).includes(q) || `#${srv.id}`.includes(q);
+        const matchesProviderId = srv.providerServiceId && String(srv.providerServiceId).toLowerCase().includes(q);
+        const catName = currentCats.find((c) => c.id === srv.categoryId)?.name || '';
+        const matchesCat = catName.toLowerCase().includes(q);
+        if (!matchesName && !matchesDesc && !matchesId && !matchesProviderId && !matchesCat) {
+          return false;
+        }
+      }
+      return true;
+    });
+
+    const visibleIdx = visibleList.findIndex((s) => s.id === serviceId);
+    if (visibleIdx < 0) return;
+
+    const targetVisibleIdx = direction === 'up' ? visibleIdx - 1 : visibleIdx + 1;
+    if (targetVisibleIdx < 0 || targetVisibleIdx >= visibleList.length) return;
+
+    const neighborId = visibleList[targetVisibleIdx].id;
+    const fullIdxA = fullList.findIndex((s) => s.id === serviceId);
+    const fullIdxB = fullList.findIndex((s) => s.id === neighborId);
+    if (fullIdxA < 0 || fullIdxB < 0) return;
+
+    const swapped = [...fullList];
+    const temp = swapped[fullIdxA];
+    swapped[fullIdxA] = swapped[fullIdxB];
+    swapped[fullIdxB] = temp;
+
+    const reindexed = swapped.map((s, idx) => ({ ...s, sortOrder: idx + 1 }));
+    servicesRef.current = reindexed;
+    setServices(reindexed);
+
+    const orderedIds = reindexed.map((s) => s.id);
+    serviceReorderQueueRef.current = serviceReorderQueueRef.current.then(async () => {
+      try {
+        const res = await fetch(getApiUrl('/api/admin/services/reorder'), {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ orderedIds }),
+        });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data.error || 'Failed to save service order.');
+        }
+        notifyCatalogChanged();
+      } catch (err: any) {
+        showError(err?.message || 'Failed to save service order.');
+        fetchAdminData();
+      }
+    });
   };
 
   // Delete Service
@@ -4542,9 +4684,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                   </div>
                 ) : (
                   <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
-                    {filteredCategories.map((cat) => {
+                    {filteredCategories.map((cat, catIdx) => {
                       const serviceCount = services.filter((s) => s.categoryId === cat.id).length;
                       const isSelected = selectedCategoryIds.includes(cat.id);
+                      const isFirstCat = catIdx === 0;
+                      const isLastCat = catIdx === filteredCategories.length - 1;
                       return (
                         <div
                           key={cat.id}
@@ -4557,12 +4701,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                           }}
                           className={`flex items-center justify-between p-2.5 rounded-xl bg-[#0b101f] border transition-all text-xs cursor-pointer select-none ${isSelected ? 'border-purple-500/40 bg-purple-500/5' : 'border-white/5 hover:border-white/10'}`}
                         >
-                          <div className="flex items-center space-x-3 flex-1 min-w-0 mr-2">
+                          <div className="flex items-center space-x-2.5 flex-1 min-w-0 mr-2">
                             <input
                               type="checkbox"
                               checked={isSelected}
                               readOnly
-                              className="w-4 h-4 rounded border-gray-600 bg-black/40 text-purple-500 focus:ring-0 focus:ring-offset-0 cursor-pointer"
+                              className="w-4 h-4 rounded border-gray-600 bg-black/40 text-purple-500 focus:ring-0 focus:ring-offset-0 cursor-pointer flex-shrink-0"
                             />
                             <div className="flex-shrink-0 flex items-center justify-center w-6 h-6 rounded-lg bg-white/5 border border-white/5 text-gray-400">
                               {getCategoryIcon(cat.icon, cat.name, 'w-3.5 h-3.5')}
@@ -4601,6 +4745,36 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                             </div>
                           ) : (
                             <div className="flex items-center space-x-1 flex-shrink-0" onClick={(e) => e.stopPropagation()}>
+                              <div className="flex flex-col gap-0.5 mr-0.5">
+                                <button
+                                  type="button"
+                                  disabled={isFirstCat}
+                                  onClick={() => handleMoveCategory(cat.id, 'up')}
+                                  className={`p-0.5 rounded bg-white/5 border border-white/10 transition-all ${
+                                    isFirstCat
+                                      ? 'text-gray-600 opacity-35 cursor-not-allowed'
+                                      : 'text-gray-300 hover:bg-purple-500/20 hover:text-purple-300 hover:border-purple-500/30 cursor-pointer'
+                                  }`}
+                                  title="Move category up"
+                                  aria-label={`Move ${cat.name} up`}
+                                >
+                                  <ArrowUp className="w-3 h-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isLastCat}
+                                  onClick={() => handleMoveCategory(cat.id, 'down')}
+                                  className={`p-0.5 rounded bg-white/5 border border-white/10 transition-all ${
+                                    isLastCat
+                                      ? 'text-gray-600 opacity-35 cursor-not-allowed'
+                                      : 'text-gray-300 hover:bg-purple-500/20 hover:text-purple-300 hover:border-purple-500/30 cursor-pointer'
+                                  }`}
+                                  title="Move category down"
+                                  aria-label={`Move ${cat.name} down`}
+                                >
+                                  <ArrowDown className="w-3 h-3" />
+                                </button>
+                              </div>
                               <button
                                 type="button"
                                 onClick={() => {
@@ -4608,7 +4782,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                                   setEditingCategoryName(cat.name);
                                   setEditingCategoryIcon(cat.icon || '');
                                 }}
-                                className="px-2.5 py-1 bg-white/5 hover:bg-white/10 text-gray-300 rounded-lg text-[10px] font-bold transition-all border border-white/5"
+                                className="px-2 py-1 bg-white/5 hover:bg-white/10 text-gray-300 rounded-lg text-[10px] font-bold transition-all border border-white/5 cursor-pointer"
                                 title="Edit category"
                               >
                                 Edit
@@ -4618,7 +4792,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                                 onClick={() => {
                                   setCategoryIdToDelete(cat.id);
                                 }}
-                                className="px-2.5 py-1 bg-red-500/10 hover:bg-red-500/20 text-red-400 hover:text-red-300 rounded-lg text-[10px] font-bold transition-all border border-red-500/10"
+                                className="px-2 py-1 bg-red-500/10 hover:bg-red-500/20 text-red-400 hover:text-red-300 rounded-lg text-[10px] font-bold transition-all border border-red-500/10 cursor-pointer"
                                 title="Delete category and all its services"
                               >
                                 Delete
@@ -5013,6 +5187,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                               title="Select all matching services"
                             />
                           </th>
+                          <th className="px-3 py-4 text-center w-20">Order</th>
                           <th className="px-4 py-4">ID</th>
                           <th className="px-6 py-4">Service Name</th>
                           <th className="px-6 py-4 text-right">Price / 1K</th>
@@ -5024,7 +5199,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                       <tbody>
                         {filteredServices.length === 0 ? (
                           <tr>
-                            <td colSpan={7} className="px-6 py-12 text-center text-gray-400 text-xs">
+                            <td colSpan={8} className="px-6 py-12 text-center text-gray-400 text-xs">
                               <p className="font-semibold text-gray-300">No services match your search or filter.</p>
                               {(serviceSearchQuery || serviceCategoryFilter || serviceProviderFilter) && (
                                 <button
@@ -5042,10 +5217,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                             </td>
                           </tr>
                         ) : (
-                          filteredServices.map(srv => {
+                          filteredServices.map((srv, srvIdx) => {
                             const linkedProvider = providersList.find(p => p.id === srv.providerId);
                             const catObj = categories.find(c => c.id === srv.categoryId);
                             const isSelected = selectedServiceIds.includes(srv.id);
+                            const isFirstSrv = srvIdx === 0;
+                            const isLastSrv = srvIdx === filteredServices.length - 1;
                             return (
                               <tr
                                 key={srv.id}
@@ -5067,6 +5244,38 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                                     }}
                                     className="w-4 h-4 rounded border-gray-600 bg-black/40 text-purple-500 focus:ring-0 focus:ring-offset-0 cursor-pointer"
                                   />
+                                </td>
+                                <td className="px-3 py-4 text-center">
+                                  <div className="inline-flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      disabled={isFirstSrv}
+                                      onClick={() => handleMoveService(srv.id, 'up')}
+                                      className={`p-1.5 rounded-lg bg-white/5 border border-white/10 transition-all ${
+                                        isFirstSrv
+                                          ? 'text-gray-600 opacity-35 cursor-not-allowed'
+                                          : 'text-gray-300 hover:bg-purple-500/20 hover:text-purple-300 hover:border-purple-500/30 cursor-pointer'
+                                      }`}
+                                      title="Move service up"
+                                      aria-label={`Move service #${srv.id} up`}
+                                    >
+                                      <ArrowUp className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={isLastSrv}
+                                      onClick={() => handleMoveService(srv.id, 'down')}
+                                      className={`p-1.5 rounded-lg bg-white/5 border border-white/10 transition-all ${
+                                        isLastSrv
+                                          ? 'text-gray-600 opacity-35 cursor-not-allowed'
+                                          : 'text-gray-300 hover:bg-purple-500/20 hover:text-purple-300 hover:border-purple-500/30 cursor-pointer'
+                                      }`}
+                                      title="Move service down"
+                                      aria-label={`Move service #${srv.id} down`}
+                                    >
+                                      <ArrowDown className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
                                 </td>
                                 <td className="px-4 py-4 font-mono text-gray-500">#{srv.id}</td>
                                 <td className="px-6 py-4">
