@@ -71,6 +71,7 @@ import {
   ArrowRight,
   ArrowUp,
   ArrowDown,
+  GripVertical,
   Eye,
   Info,
 } from 'lucide-react';
@@ -135,6 +136,29 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
   const servicesRef = useRef<Service[]>([]);
   const categoryReorderQueueRef = useRef<Promise<void>>(Promise.resolve());
   const serviceReorderQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const categoriesContainerRef = useRef<HTMLDivElement>(null);
+  const categoryRowRefs = useRef<Map<number, HTMLDivElement>>(new Map());
+  const serviceRowRefs = useRef<Map<number, HTMLTableRowElement>>(new Map());
+  const [dragCatState, setDragCatState] = useState<{
+    draggedId: number;
+    targetId: number | null;
+    position: 'before' | 'after';
+  } | null>(null);
+  const dragCatStateRef = useRef<{
+    draggedId: number;
+    targetId: number | null;
+    position: 'before' | 'after';
+  } | null>(null);
+  const [dragSrvState, setDragSrvState] = useState<{
+    draggedId: number;
+    targetId: number | null;
+    position: 'before' | 'after';
+  } | null>(null);
+  const dragSrvStateRef = useRef<{
+    draggedId: number;
+    targetId: number | null;
+    position: 'before' | 'after';
+  } | null>(null);
   const [coupons, setCoupons] = useState<Coupon[]>([]);
   const [tickets, setTickets] = useState<TicketType[]>([]);
   const [logs, setLogs] = useState<ActivityLog[]>([]);
@@ -1370,6 +1394,275 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
         fetchAdminData();
       }
     });
+  };
+
+  // Drag-and-Drop Reorder Category by target row & position ('before' | 'after')
+  const reorderCategoryByTarget = (draggedId: number, targetId: number, position: 'before' | 'after') => {
+    const fullList = categoriesRef.current.length > 0 ? [...categoriesRef.current] : [...categories];
+    const fromIdx = fullList.findIndex((c) => c.id === draggedId);
+    const initialTargetIdx = fullList.findIndex((c) => c.id === targetId);
+    if (fromIdx < 0 || initialTargetIdx < 0 || draggedId === targetId) return;
+
+    const next = [...fullList];
+    const [moved] = next.splice(fromIdx, 1);
+    const newTargetIdx = next.findIndex((c) => c.id === targetId);
+    const insertIdx = position === 'after' ? newTargetIdx + 1 : newTargetIdx;
+    next.splice(insertIdx, 0, moved);
+
+    // Skip save if final position did not change
+    if (next.every((c, idx) => c.id === fullList[idx].id)) return;
+
+    const reindexed = next.map((c, idx) => ({ ...c, sortOrder: idx + 1 }));
+    categoriesRef.current = reindexed;
+    setCategories(reindexed);
+
+    const orderedIds = reindexed.map((c) => c.id);
+    categoryReorderQueueRef.current = categoryReorderQueueRef.current.then(async () => {
+      try {
+        const res = await fetch(getApiUrl('/api/admin/categories/reorder'), {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ orderedIds }),
+        });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data.error || 'Failed to save category order.');
+        }
+        notifyCatalogChanged();
+      } catch (err: any) {
+        showError(err?.message || 'Failed to save category order.');
+        fetchAdminData();
+      }
+    });
+  };
+
+  // Drag-and-Drop Reorder Service by target row & position ('before' | 'after')
+  const reorderServiceByTarget = (draggedId: number, targetId: number, position: 'before' | 'after') => {
+    const fullList = servicesRef.current.length > 0 ? [...servicesRef.current] : [...services];
+    const fromIdx = fullList.findIndex((s) => s.id === draggedId);
+    const initialTargetIdx = fullList.findIndex((s) => s.id === targetId);
+    if (fromIdx < 0 || initialTargetIdx < 0 || draggedId === targetId) return;
+
+    const next = [...fullList];
+    const [moved] = next.splice(fromIdx, 1);
+    const newTargetIdx = next.findIndex((s) => s.id === targetId);
+    const insertIdx = position === 'after' ? newTargetIdx + 1 : newTargetIdx;
+    next.splice(insertIdx, 0, moved);
+
+    if (next.every((s, idx) => s.id === fullList[idx].id)) return;
+
+    const reindexed = next.map((s, idx) => ({ ...s, sortOrder: idx + 1 }));
+    servicesRef.current = reindexed;
+    setServices(reindexed);
+
+    const orderedIds = reindexed.map((s) => s.id);
+    serviceReorderQueueRef.current = serviceReorderQueueRef.current.then(async () => {
+      try {
+        const res = await fetch(getApiUrl('/api/admin/services/reorder'), {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ orderedIds }),
+        });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data.error || 'Failed to save service order.');
+        }
+        notifyCatalogChanged();
+      } catch (err: any) {
+        showError(err?.message || 'Failed to save service order.');
+        fetchAdminData();
+      }
+    });
+  };
+
+  // Start Pointer-based Hold & Drag for Categories (works on Mobile Touch & Desktop Mouse)
+  const startCategoryDrag = (categoryId: number, e: React.PointerEvent) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.stopPropagation();
+    e.preventDefault();
+
+    let lastClientY = e.clientY;
+    let rafId: number | null = null;
+
+    const initialState = { draggedId: categoryId, targetId: categoryId, position: 'before' as const };
+    dragCatStateRef.current = initialState;
+    setDragCatState(initialState);
+
+    const updateHitTarget = (clientY: number) => {
+      const entries = Array.from(categoryRowRefs.current.entries())
+        .map(([id, el]) => ({ id, rect: el.getBoundingClientRect() }))
+        .sort((a, b) => a.rect.top - b.rect.top);
+
+      if (entries.length === 0) return;
+
+      let chosen = entries[0];
+      let position: 'before' | 'after' = 'before';
+
+      if (clientY <= entries[0].rect.top) {
+        chosen = entries[0];
+        position = 'before';
+      } else if (clientY >= entries[entries.length - 1].rect.bottom) {
+        chosen = entries[entries.length - 1];
+        position = 'after';
+      } else {
+        let found = entries.find((item) => clientY >= item.rect.top && clientY <= item.rect.bottom);
+        if (!found) {
+          found = entries.reduce((prev, curr) => {
+            const prevDist = Math.abs(clientY - (prev.rect.top + prev.rect.height / 2));
+            const currDist = Math.abs(clientY - (curr.rect.top + curr.rect.height / 2));
+            return currDist < prevDist ? curr : prev;
+          });
+        }
+        chosen = found;
+        position = clientY < chosen.rect.top + chosen.rect.height / 2 ? 'before' : 'after';
+      }
+
+      const prev = dragCatStateRef.current;
+      if (!prev || prev.targetId !== chosen.id || prev.position !== position) {
+        const nextState = { draggedId: categoryId, targetId: chosen.id, position };
+        dragCatStateRef.current = nextState;
+        setDragCatState(nextState);
+      }
+    };
+
+    const tickAutoScroll = () => {
+      const container = categoriesContainerRef.current;
+      if (container) {
+        const cRect = container.getBoundingClientRect();
+        const edgeZone = 34;
+        if (lastClientY < cRect.top + edgeZone) {
+          container.scrollTop -= 6;
+          updateHitTarget(lastClientY);
+        } else if (lastClientY > cRect.bottom - edgeZone) {
+          container.scrollTop += 6;
+          updateHitTarget(lastClientY);
+        }
+      }
+      if (dragCatStateRef.current) {
+        rafId = window.requestAnimationFrame(tickAutoScroll);
+      }
+    };
+    rafId = window.requestAnimationFrame(tickAutoScroll);
+
+    const onPointerMove = (moveEvt: PointerEvent) => {
+      lastClientY = moveEvt.clientY;
+      updateHitTarget(moveEvt.clientY);
+    };
+
+    const finishDrag = () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', finishDrag);
+      window.removeEventListener('pointercancel', finishDrag);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+
+      const finalState = dragCatStateRef.current;
+      dragCatStateRef.current = null;
+      setDragCatState(null);
+
+      if (finalState && finalState.targetId && finalState.targetId !== finalState.draggedId) {
+        reorderCategoryByTarget(finalState.draggedId, finalState.targetId, finalState.position);
+      }
+    };
+
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('pointerup', finishDrag);
+    window.addEventListener('pointercancel', finishDrag);
+  };
+
+  // Start Pointer-based Hold & Drag for Services (works on Mobile Touch & Desktop Mouse)
+  const startServiceDrag = (serviceId: number, e: React.PointerEvent) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.stopPropagation();
+    e.preventDefault();
+
+    let lastClientY = e.clientY;
+    let rafId: number | null = null;
+
+    const initialState = { draggedId: serviceId, targetId: serviceId, position: 'before' as const };
+    dragSrvStateRef.current = initialState;
+    setDragSrvState(initialState);
+
+    const updateHitTarget = (clientY: number) => {
+      const entries = Array.from(serviceRowRefs.current.entries())
+        .map(([id, el]) => ({ id, rect: el.getBoundingClientRect() }))
+        .sort((a, b) => a.rect.top - b.rect.top);
+
+      if (entries.length === 0) return;
+
+      let chosen = entries[0];
+      let position: 'before' | 'after' = 'before';
+
+      if (clientY <= entries[0].rect.top) {
+        chosen = entries[0];
+        position = 'before';
+      } else if (clientY >= entries[entries.length - 1].rect.bottom) {
+        chosen = entries[entries.length - 1];
+        position = 'after';
+      } else {
+        let found = entries.find((item) => clientY >= item.rect.top && clientY <= item.rect.bottom);
+        if (!found) {
+          found = entries.reduce((prev, curr) => {
+            const prevDist = Math.abs(clientY - (prev.rect.top + prev.rect.height / 2));
+            const currDist = Math.abs(clientY - (curr.rect.top + curr.rect.height / 2));
+            return currDist < prevDist ? curr : prev;
+          });
+        }
+        chosen = found;
+        position = clientY < chosen.rect.top + chosen.rect.height / 2 ? 'before' : 'after';
+      }
+
+      const prev = dragSrvStateRef.current;
+      if (!prev || prev.targetId !== chosen.id || prev.position !== position) {
+        const nextState = { draggedId: serviceId, targetId: chosen.id, position };
+        dragSrvStateRef.current = nextState;
+        setDragSrvState(nextState);
+      }
+    };
+
+    const tickAutoScroll = () => {
+      const edgeZone = 56;
+      if (lastClientY < edgeZone) {
+        window.scrollBy(0, -10);
+        updateHitTarget(lastClientY);
+      } else if (lastClientY > window.innerHeight - edgeZone) {
+        window.scrollBy(0, 10);
+        updateHitTarget(lastClientY);
+      }
+      if (dragSrvStateRef.current) {
+        rafId = window.requestAnimationFrame(tickAutoScroll);
+      }
+    };
+    rafId = window.requestAnimationFrame(tickAutoScroll);
+
+    const onPointerMove = (moveEvt: PointerEvent) => {
+      lastClientY = moveEvt.clientY;
+      updateHitTarget(moveEvt.clientY);
+    };
+
+    const finishDrag = () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', finishDrag);
+      window.removeEventListener('pointercancel', finishDrag);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+
+      const finalState = dragSrvStateRef.current;
+      dragSrvStateRef.current = null;
+      setDragSrvState(null);
+
+      if (finalState && finalState.targetId && finalState.targetId !== finalState.draggedId) {
+        reorderServiceByTarget(finalState.draggedId, finalState.targetId, finalState.position);
+      }
+    };
+
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('pointerup', finishDrag);
+    window.addEventListener('pointercancel', finishDrag);
   };
 
   // Delete Service
@@ -4573,7 +4866,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
               </div>
 
               {/* Manage Categories */}
-              <div className="glass-card p-6 rounded-2xl border border-white/5 shadow-2xl space-y-3">
+              <div className="glass-card p-4 sm:p-6 rounded-2xl border border-white/5 shadow-2xl space-y-3">
                 <div className="flex items-center justify-between">
                   <h3 className="text-md font-bold text-white flex items-center space-x-2">
                     <Palette className="w-4 h-4 text-purple-400" />
@@ -4683,15 +4976,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                     </button>
                   </div>
                 ) : (
-                  <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                  <div ref={categoriesContainerRef} className="space-y-2 max-h-60 overflow-y-auto pr-1">
                     {filteredCategories.map((cat, catIdx) => {
                       const serviceCount = services.filter((s) => s.categoryId === cat.id).length;
                       const isSelected = selectedCategoryIds.includes(cat.id);
                       const isFirstCat = catIdx === 0;
                       const isLastCat = catIdx === filteredCategories.length - 1;
+                      const isDraggingThis = dragCatState?.draggedId === cat.id;
+                      const isDropTarget = dragCatState?.targetId === cat.id && dragCatState.draggedId !== cat.id;
+                      const dropIndicatorClass = isDropTarget
+                        ? dragCatState?.position === 'before'
+                          ? 'border-t-2 border-t-purple-400 shadow-[0_-2px_0_0_rgba(192,132,252,0.55)]'
+                          : 'border-b-2 border-b-purple-400 shadow-[0_2px_0_0_rgba(192,132,252,0.55)]'
+                        : '';
                       return (
                         <div
                           key={cat.id}
+                          ref={(el) => {
+                            if (el) categoryRowRefs.current.set(cat.id, el);
+                            else categoryRowRefs.current.delete(cat.id);
+                          }}
                           onClick={() => {
                             if (isSelected) {
                               setSelectedCategoryIds((prev) => prev.filter((id) => id !== cat.id));
@@ -4699,9 +5003,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                               setSelectedCategoryIds((prev) => [...prev, cat.id]);
                             }
                           }}
-                          className={`flex items-center justify-between p-2.5 rounded-xl bg-[#0b101f] border transition-all text-xs cursor-pointer select-none ${isSelected ? 'border-purple-500/40 bg-purple-500/5' : 'border-white/5 hover:border-white/10'}`}
+                          className={`flex items-center justify-between p-2 sm:p-2.5 rounded-xl bg-[#0b101f] border transition-all text-xs cursor-pointer select-none ${
+                            isDraggingThis
+                              ? 'opacity-60 ring-2 ring-purple-500/80 bg-purple-500/15 scale-[0.99] shadow-lg'
+                              : isSelected
+                              ? 'border-purple-500/40 bg-purple-500/5'
+                              : 'border-white/5 hover:border-white/10'
+                          } ${dropIndicatorClass}`}
                         >
-                          <div className="flex items-center space-x-2.5 flex-1 min-w-0 mr-2">
+                          <div className="flex items-center space-x-2 flex-1 min-w-0 mr-1.5">
+                            <button
+                              type="button"
+                              onPointerDown={(e) => startCategoryDrag(cat.id, e)}
+                              onClick={(e) => e.stopPropagation()}
+                              className="p-1 -ml-0.5 rounded-lg text-gray-500 hover:text-purple-300 hover:bg-purple-500/15 touch-none select-none cursor-grab active:cursor-grabbing flex-shrink-0"
+                              title="Hold and drag to reorder category"
+                              aria-label={`Drag ${cat.name} to reorder`}
+                            >
+                              <GripVertical className="w-4 h-4" />
+                            </button>
                             <input
                               type="checkbox"
                               checked={isSelected}
@@ -5187,7 +5507,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                               title="Select all matching services"
                             />
                           </th>
-                          <th className="px-3 py-4 text-center w-20">Order</th>
+                          <th className="px-3 py-4 text-center w-28">Order</th>
                           <th className="px-4 py-4">ID</th>
                           <th className="px-6 py-4">Service Name</th>
                           <th className="px-6 py-4 text-right">Price / 1K</th>
@@ -5223,12 +5543,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                             const isSelected = selectedServiceIds.includes(srv.id);
                             const isFirstSrv = srvIdx === 0;
                             const isLastSrv = srvIdx === filteredServices.length - 1;
+                            const isDraggingSrv = dragSrvState?.draggedId === srv.id;
+                            const isDropSrvTarget = dragSrvState?.targetId === srv.id && dragSrvState.draggedId !== srv.id;
+                            const srvDropClass = isDropSrvTarget
+                              ? dragSrvState?.position === 'before'
+                                ? 'bg-purple-500/10 [&>td]:border-t-2 [&>td]:border-t-purple-400'
+                                : 'bg-purple-500/10 [&>td]:border-b-2 [&>td]:border-b-purple-400'
+                              : '';
                             return (
                               <tr
                                 key={srv.id}
+                                ref={(el) => {
+                                  if (el) serviceRowRefs.current.set(srv.id, el);
+                                  else serviceRowRefs.current.delete(srv.id);
+                                }}
                                 className={`border-b border-white/5 text-sm transition-all ${
-                                  isSelected ? 'bg-purple-500/10 border-purple-500/20' : 'hover:bg-white/5'
-                                }`}
+                                  isDraggingSrv
+                                    ? 'bg-purple-500/20 opacity-60'
+                                    : isSelected
+                                    ? 'bg-purple-500/10 border-purple-500/20'
+                                    : 'hover:bg-white/5'
+                                } ${srvDropClass}`}
                               >
                                 <td className="px-4 py-4 text-center">
                                   <input
@@ -5247,6 +5582,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                                 </td>
                                 <td className="px-3 py-4 text-center">
                                   <div className="inline-flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      onPointerDown={(e) => startServiceDrag(srv.id, e)}
+                                      onClick={(e) => e.stopPropagation()}
+                                      className="p-1.5 rounded-lg bg-white/5 border border-white/10 text-gray-400 hover:text-purple-300 hover:bg-purple-500/20 hover:border-purple-500/30 touch-none select-none cursor-grab active:cursor-grabbing transition-all"
+                                      title="Hold and drag to reorder service"
+                                      aria-label={`Drag service #${srv.id} to reorder`}
+                                    >
+                                      <GripVertical className="w-3.5 h-3.5" />
+                                    </button>
                                     <button
                                       type="button"
                                       disabled={isFirstSrv}
