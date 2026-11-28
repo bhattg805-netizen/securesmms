@@ -1531,17 +1531,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
       }
     };
 
-    const tickAutoScroll = () => {
+    let lastFrameTime = performance.now();
+    const tickAutoScroll = (now: number) => {
+      const dtScale = Math.min(2.5, Math.max(0.5, (now - lastFrameTime) / 16.67));
+      lastFrameTime = now;
       const container = categoriesContainerRef.current;
       if (container) {
         const cRect = container.getBoundingClientRect();
-        const edgeZone = 34;
+        const edgeZone = 58;
         if (lastClientY < cRect.top + edgeZone) {
-          container.scrollTop -= 6;
-          updateHitTarget(lastClientY);
+          const depth = Math.max(0, cRect.top + edgeZone - lastClientY);
+          const speed = (14 + Math.min(1.8, depth / 42) * 28) * dtScale;
+          const prevScroll = container.scrollTop;
+          container.scrollTop -= speed;
+          if (container.scrollTop !== prevScroll) {
+            updateHitTarget(lastClientY);
+          }
         } else if (lastClientY > cRect.bottom - edgeZone) {
-          container.scrollTop += 6;
-          updateHitTarget(lastClientY);
+          const depth = Math.max(0, lastClientY - (cRect.bottom - edgeZone));
+          const speed = (14 + Math.min(1.8, depth / 42) * 28) * dtScale;
+          const prevScroll = container.scrollTop;
+          container.scrollTop += speed;
+          if (container.scrollTop !== prevScroll) {
+            updateHitTarget(lastClientY);
+          }
         }
       }
       if (dragCatStateRef.current) {
@@ -1625,14 +1638,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
       }
     };
 
-    const tickAutoScroll = () => {
-      const edgeZone = 56;
+    let lastFrameTime = performance.now();
+    const tickAutoScroll = (now: number) => {
+      const dtScale = Math.min(2.5, Math.max(0.5, (now - lastFrameTime) / 16.67));
+      lastFrameTime = now;
+      const edgeZone = 110;
       if (lastClientY < edgeZone) {
-        window.scrollBy(0, -10);
-        updateHitTarget(lastClientY);
+        const depth = Math.max(0, edgeZone - lastClientY);
+        const speed = (18 + Math.min(1.8, depth / 60) * 32) * dtScale;
+        const prevY = window.scrollY;
+        window.scrollBy(0, -speed);
+        if (window.scrollY !== prevY) {
+          updateHitTarget(lastClientY);
+        }
       } else if (lastClientY > window.innerHeight - edgeZone) {
-        window.scrollBy(0, 10);
-        updateHitTarget(lastClientY);
+        const depth = Math.max(0, lastClientY - (window.innerHeight - edgeZone));
+        const speed = (18 + Math.min(1.8, depth / 60) * 32) * dtScale;
+        const prevY = window.scrollY;
+        window.scrollBy(0, speed);
+        if (window.scrollY !== prevY) {
+          updateHitTarget(lastClientY);
+        }
       }
       if (dragSrvStateRef.current) {
         rafId = window.requestAnimationFrame(tickAutoScroll);
