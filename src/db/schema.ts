@@ -262,6 +262,46 @@ export const paymentsRelations = relations(payments, ({ one }) => ({
   }),
 }));
 
+// 6b. Crypto Transactions Table (Merchant Gateway Invoices & Idempotent Crediting)
+export const cryptoTransactions = pgTable('crypto_transactions', {
+  id: serial('id').primaryKey(),
+  userId: integer('user_id')
+    .references(() => users.id, { onDelete: 'cascade' })
+    .notNull(),
+  paymentId: integer('payment_id')
+    .references(() => payments.id, { onDelete: 'set null' }),
+  orderId: text('order_id').notNull().unique(),
+  provider: text('provider').notNull(), // 'nowpayments' | 'heleket' | 'cryptomus'
+  providerPaymentId: text('provider_payment_id').unique(),
+  fiatAmount: doublePrecision('fiat_amount').notNull(),
+  fiatCurrency: text('fiat_currency').default('INR').notNull(),
+  usdAmount: doublePrecision('usd_amount').notNull(),
+  cryptoAmount: doublePrecision('crypto_amount'),
+  cryptoCurrency: text('crypto_currency').default('USDT').notNull(),
+  network: text('network').notNull(), // 'TRC20' | 'BEP20' | 'ERC20' | 'POLYGON' | ...
+  payAddress: text('pay_address'),
+  paymentUrl: text('payment_url'),
+  qrCodeData: text('qr_code_data'),
+  txHash: text('tx_hash'),
+  status: text('status').default('pending').notNull(), // 'pending' | 'confirming' | 'completed' | 'expired' | 'failed'
+  credited: integer('credited').default(0).notNull(), // 0 = not credited, 1 = credited atomically
+  expiresAt: timestamp('expires_at'),
+  lastWebhookPayload: text('last_webhook_payload'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const cryptoTransactionsRelations = relations(cryptoTransactions, ({ one }) => ({
+  user: one(users, {
+    fields: [cryptoTransactions.userId],
+    references: [users.id],
+  }),
+  payment: one(payments, {
+    fields: [cryptoTransactions.paymentId],
+    references: [payments.id],
+  }),
+}));
+
 export const ticketsRelations = relations(tickets, ({ one, many }) => ({
   user: one(users, {
     fields: [tickets.userId],

@@ -628,12 +628,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
     binanceInstructions: 'Pay via Binance Pay App to ID: 912837465 or scan the Binance QR code.',
 
     cryptoStatus: 'enabled',
-    cryptoTitle: 'Heleket (Crypto)',
-    cryptoWalletAddress: 'TX9b57K8wX9q1mN4P2rS8tUvWxYzAbCdEf',
-    cryptoNetwork: 'USDT (TRC20) / TRX',
-    cryptoMerchantName: 'YouthSMM Crypto Treasury',
-    cryptoQrUrl: '',
-    cryptoInstructions: 'Send USDT (TRC-20) or TRX to the official wallet address. Submit the 12-digit transaction ID or hash.',
+    cryptoTitle: 'Crypto Payment',
+    cryptoMinDepositInr: '100',
+    cryptoInrPerUsdt: '85',
+    cryptoSupportedNetworks: 'TRC20,BEP20',
+    cryptoInstructions: 'Send the exact USDT amount on the selected blockchain network before the invoice expires. Your YouthSMM wallet credits automatically after blockchain confirmation.',
 
     paytmStatus: 'enabled',
     paytmTitle: 'Paytm Only',

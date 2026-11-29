@@ -120,6 +120,7 @@ export const memoryStore: Record<string, any[]> = {
   orders: [],
   providers: [],
   payments: [],
+  cryptoTransactions: [],
   coupons: [],
   tickets: [],
   ticketMessages: [],
@@ -142,6 +143,7 @@ function normalizeMemoryTableName(rawTable: string): string {
     favorite_services: 'favoriteServices',
     child_panels: 'childPanels',
     refill_requests: 'refillRequests',
+    crypto_transactions: 'cryptoTransactions',
   };
   return map[clean] || clean;
 }
@@ -516,10 +518,30 @@ function applySetClause(record: any, queryText: string, params: any[]) {
       return;
     }
 
+    // Handle arithmetic expressions like "balance" = "users"."balance" + $1
+    const arithRegex = /"?([a-zA-Z0-9_]+)"?\s*=\s*(?:[a-zA-Z0-9_."`]+)\s*([+\-])\s*\$(\d+)/g;
+    let am: RegExpExecArray | null;
+    const handledCols = new Set<string>();
+    while ((am = arithRegex.exec(setClause)) !== null) {
+      const col = am[1];
+      const op = am[2];
+      const pIdx = parseInt(am[3], 10) - 1;
+      if (pIdx >= 0 && pIdx < params.length) {
+        const delta = Number(params[pIdx]) || 0;
+        const currentVal = Number(getValueForCol(record, { col })) || 0;
+        const nextVal = op === '+' ? currentVal + delta : currentVal - delta;
+        record[col] = nextVal;
+        const camel = col.replace(/_([a-z])/g, (_, l) => l.toUpperCase());
+        record[camel] = nextVal;
+        handledCols.add(col);
+      }
+    }
+
     const regex = /"?([a-zA-Z0-9_]+)"?\s*=\s*(?:\$(\d+)|([^\s,]+))/g;
     let m: RegExpExecArray | null;
     while ((m = regex.exec(setClause)) !== null) {
       const col = m[1];
+      if (handledCols.has(col)) continue;
       if (m[2]) {
         const pIdx = parseInt(m[2], 10) - 1;
         if (pIdx >= 0 && pIdx < params.length) {
@@ -549,6 +571,9 @@ function applySetClause(record: any, queryText: string, params: any[]) {
 // Robust In-Memory SQL Query Emulator
 export function executeInMemoryQuery(queryText: string, params: any[] = [], isArrayMode = false) {
   const norm = queryText.toLowerCase().trim();
+  if (norm === 'begin' || norm.startsWith('begin ') || norm === 'commit' || norm === 'rollback' || norm.startsWith('savepoint') || norm.startsWith('release savepoint')) {
+    return { command: norm.split(/\s+/)[0].toUpperCase(), rowCount: 0, rows: [], fields: [] };
+  }
   const command = norm.startsWith('insert')
     ? 'INSERT'
     : norm.startsWith('update')
@@ -629,6 +654,20 @@ export function executeInMemoryQuery(queryText: string, params: any[] = [], isAr
       });
       if (norm.includes(' where ')) {
         rows = rows.filter((p) => matchesWhere(p, queryText, norm, params));
+      }
+    } else if (norm.includes('from "crypto_transactions"') || norm.includes('from crypto_transactions')) {
+      rows = memoryStore.cryptoTransactions.map((c) => {
+        const u = memoryStore.users.find((usr) => usr.id === (c.userId ?? c.user_id));
+        return {
+          ...c,
+          userEmail: u?.email ?? c.userEmail ?? null,
+          user_email: u?.email ?? c.user_email ?? null,
+          userName: u?.name ?? c.userName ?? null,
+          user_name: u?.name ?? c.user_name ?? null,
+        };
+      });
+      if (norm.includes(' where ')) {
+        rows = rows.filter((c) => matchesWhere(c, queryText, norm, params));
       }
     } else if (norm.includes('from "providers"') || norm.includes('from providers')) {
       rows = [...memoryStore.providers];
@@ -1027,6 +1066,7 @@ export async function ensureSchemaReady(rawQueryFn: (sql: string) => Promise<any
       `CREATE TABLE IF NOT EXISTS payments (id SERIAL PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, amount DOUBLE PRECISION NOT NULL, payment_method TEXT NOT NULL, transaction_id TEXT UNIQUE, status TEXT NOT NULL DEFAULT 'pending', created_at TIMESTAMP NOT NULL DEFAULT NOW())`,
       `ALTER TABLE payments ADD COLUMN IF NOT EXISTS payment_method TEXT DEFAULT 'UPI'`,
       `ALTER TABLE payments ADD COLUMN IF NOT EXISTS transaction_id TEXT`,
+      `CREATE TABLE IF NOT EXISTS crypto_transactions (id SERIAL PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, payment_id INTEGER REFERENCES payments(id) ON DELETE SET NULL, order_id TEXT NOT NULL UNIQUE, provider TEXT NOT NULL, provider_payment_id TEXT UNIQUE, fiat_amount DOUBLE PRECISION NOT NULL, fiat_currency TEXT NOT NULL DEFAULT 'INR', usd_amount DOUBLE PRECISION NOT NULL, crypto_amount DOUBLE PRECISION, crypto_currency TEXT NOT NULL DEFAULT 'USDT', network TEXT NOT NULL, pay_address TEXT, payment_url TEXT, qr_code_data TEXT, tx_hash TEXT, status TEXT NOT NULL DEFAULT 'pending', credited INTEGER NOT NULL DEFAULT 0, expires_at TIMESTAMP, last_webhook_payload TEXT, created_at TIMESTAMP NOT NULL DEFAULT NOW(), updated_at TIMESTAMP NOT NULL DEFAULT NOW())`,
       `CREATE TABLE IF NOT EXISTS settings (id SERIAL PRIMARY KEY, key TEXT NOT NULL UNIQUE, value TEXT NOT NULL, created_at TIMESTAMP NOT NULL DEFAULT NOW(), updated_at TIMESTAMP NOT NULL DEFAULT NOW())`,
     ];
 

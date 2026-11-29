@@ -8,6 +8,7 @@ import {
   services,
   orders,
   payments,
+  cryptoTransactions,
   coupons,
   tickets,
   ticketMessages,
@@ -25,6 +26,14 @@ import {
 } from '../db/schema';
 import { getSupabaseServer, syncPaymentToSupabase, syncUserBalanceToSupabase } from './supabase';
 import { verifyPaymentWithOfficialProvider } from './paymentVerification';
+import {
+  SUPPORTED_CRYPTO_NETWORKS,
+  resolveCryptoProviderCredentials,
+  createCryptoInvoice,
+  fetchCryptoPaymentStatus,
+  verifyCryptoWebhook,
+  normalizeNetworkName,
+} from './cryptoPayment';
 import { sendOtpSms } from './smsService';
 import { requireAuth, requireAdmin, AuthRequest } from '../middleware/auth';
 import { eq, and, desc, sql, or, inArray, gte, lt, ne } from 'drizzle-orm';
@@ -4439,6 +4448,12 @@ router.patch('/admin/payments/:id/status', requireAdmin, async (req: AuthRequest
     const targetPayment = p[0];
     const prevStatus = targetPayment.status;
 
+    if (String(targetPayment.paymentMethod || '').toLowerCase().startsWith('crypto payment')) {
+      return res.status(400).json({
+        error: 'Crypto Payment statuses are controlled exclusively by verified merchant API webhooks and cannot be overridden manually.',
+      });
+    }
+
     // If changing to completed from non-completed: credit wallet
     if (normalizedStatus === 'completed' && prevStatus !== 'completed' && targetPayment.amount > 0) {
       const u = await db.select().from(users).where(eq(users.id, targetPayment.userId)).limit(1);
@@ -4490,6 +4505,9 @@ router.post('/admin/payments/:id/approve', requireAdmin, async (req: AuthRequest
     const targetPayment = p[0];
     if (targetPayment.status === 'completed') {
       return res.status(400).json({ error: 'This payment is already approved and credited.' });
+    }
+    if (String(targetPayment.paymentMethod || '').toLowerCase().startsWith('crypto payment')) {
+      return res.status(400).json({ error: 'Crypto payments are automatically verified and credited via official webhooks only.' });
     }
 
     const u = await db.select().from(users).where(eq(users.id, targetPayment.userId)).limit(1);
@@ -4836,6 +4854,560 @@ router.get('/user/payments', requireAuth, async (req: AuthRequest, res) => {
     res.json(list);
   } catch (error) {
     res.status(500).json({ error: 'Failed to retrieve payments.' });
+  }
+});
+
+// ============================================================================
+// CRYPTO MERCHANT PAYMENT GATEWAY ROUTES (Automatic Verification + Webhooks)
+// ============================================================================
+
+function getPublicCryptoWebhookUrl(req: any, settingsMap?: Record<string, string>): string {
+  const customAppUrl = (
+    process.env.APP_URL ||
+    process.env.SITE_URL ||
+    process.env.VITE_APP_URL ||
+    settingsMap?.websiteUrl ||
+    ''
+  ).trim().replace(/\/+$/, '');
+  if (customAppUrl && /^https?:\/\//i.test(customAppUrl)) {
+    return `${customAppUrl}/api/webhooks/crypto`;
+  }
+  const rawProto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
+  const rawHost = String(req.headers['x-forwarded-host'] || req.get('host') || 'www.youthsmm.com').split(',')[0].trim();
+  const proto = rawHost.includes('localhost') || rawHost.includes('127.0.0.1') ? 'http' : rawProto || 'https';
+  return `${proto}://${rawHost}/api/webhooks/crypto`;
+}
+
+function getCryptoConversionSettings(settingsMap: Record<string, string>) {
+  const enabled = settingsMap['cryptoStatus'] !== 'disabled';
+  const title = settingsMap['cryptoTitle'] || 'Crypto Payment';
+  const minDepositInr = Math.max(10, parseFloat(settingsMap['cryptoMinDepositInr'] || process.env.CRYPTO_MIN_DEPOSIT_INR || '100') || 100);
+  const explicitInrPerUsdt = parseFloat(settingsMap['cryptoInrPerUsdt'] || process.env.CRYPTO_INR_PER_USDT || '0');
+  const inrToUsd = parseFloat(settingsMap['inrToUsdRate'] || '0.012');
+  const inrPerUsdt =
+    explicitInrPerUsdt > 1
+      ? explicitInrPerUsdt
+      : inrToUsd > 0
+      ? Number((1 / inrToUsd).toFixed(2))
+      : 85;
+  const rawSupported = (settingsMap['cryptoSupportedNetworks'] || 'TRC20,BEP20')
+    .split(',')
+    .map((s) => normalizeNetworkName(s))
+    .filter(Boolean);
+  const allowedSet = new Set(rawSupported.length > 0 ? rawSupported : ['TRC20', 'BEP20']);
+  const networks = SUPPORTED_CRYPTO_NETWORKS.filter((n) => allowedSet.has(n.id));
+  const instructions =
+    settingsMap['cryptoInstructions'] ||
+    'Send the exact USDT amount on the selected blockchain network before the invoice expires. Your YouthSMM wallet credits automatically after blockchain confirmation.';
+
+  return {
+    enabled,
+    title,
+    minDepositInr,
+    inrPerUsdt,
+    networks: networks.length > 0 ? networks : SUPPORTED_CRYPTO_NETWORKS.slice(0, 2),
+    instructions,
+  };
+}
+
+// Atomic, Idempotent Wallet Credit inside a Database Transaction
+async function creditCryptoTransactionOnce(params: {
+  txRecord: typeof cryptoTransactions.$inferSelect;
+  providerPaymentId?: string | null;
+  txHash?: string | null;
+  cryptoAmountPaid?: number | null;
+  rawWebhookPayload?: string | null;
+}): Promise<{ creditedNow: boolean; updatedRecord: typeof cryptoTransactions.$inferSelect; newBalance?: number }> {
+  const { txRecord, providerPaymentId, txHash, cryptoAmountPaid, rawWebhookPayload } = params;
+
+  const txResult = await db.transaction(async (tx) => {
+    // Acquire conditional atomic lock (only transitions rows with credited = 0)
+    const lockedRows = await tx
+      .update(cryptoTransactions)
+      .set({
+        status: 'completed',
+        credited: 1,
+        providerPaymentId: providerPaymentId || txRecord.providerPaymentId,
+        txHash: txHash || txRecord.txHash,
+        cryptoAmount: cryptoAmountPaid ?? txRecord.cryptoAmount,
+        lastWebhookPayload: rawWebhookPayload ? rawWebhookPayload.slice(0, 4000) : txRecord.lastWebhookPayload,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(cryptoTransactions.id, txRecord.id), eq(cryptoTransactions.credited, 0)))
+      .returning();
+
+    if (lockedRows.length === 0) {
+      const [latest] = await tx
+        .select()
+        .from(cryptoTransactions)
+        .where(eq(cryptoTransactions.id, txRecord.id))
+        .limit(1);
+      return { creditedNow: false, updatedRecord: latest || txRecord };
+    }
+
+    const locked = lockedRows[0];
+    const creditInr = Number(locked.fiatAmount) || 0;
+    let newBalance: number | undefined;
+
+    if (creditInr > 0) {
+      const [updatedUser] = await tx
+        .update(users)
+        .set({ balance: sql`${users.balance} + ${creditInr}` })
+        .where(eq(users.id, locked.userId))
+        .returning();
+      if (updatedUser) {
+        newBalance = Number(updatedUser.balance);
+      }
+
+      // Record completed deposit in main payments table for unified dashboard & ledger totals
+      const methodLabel = `Crypto Payment (${locked.cryptoCurrency} - ${locked.network})`;
+      const existingPayment = await tx
+        .select()
+        .from(payments)
+        .where(eq(payments.transactionId, locked.orderId))
+        .limit(1);
+
+      let paymentId = existingPayment[0]?.id || null;
+      if (!paymentId) {
+        const [insertedPayment] = await tx
+          .insert(payments)
+          .values({
+            userId: locked.userId,
+            amount: creditInr,
+            paymentMethod: methodLabel,
+            transactionId: locked.orderId,
+            status: 'completed',
+          })
+          .returning();
+        paymentId = insertedPayment?.id || null;
+      }
+
+      if (paymentId) {
+        await tx
+          .update(cryptoTransactions)
+          .set({ paymentId, updatedAt: new Date() })
+          .where(eq(cryptoTransactions.id, locked.id));
+        locked.paymentId = paymentId;
+      }
+    }
+
+    return { creditedNow: true, updatedRecord: locked, newBalance };
+  });
+
+  if (txResult.creditedNow) {
+    try {
+      const methodLabel = `Crypto Payment (${txResult.updatedRecord.cryptoCurrency} - ${txResult.updatedRecord.network})`;
+      if (txResult.newBalance !== undefined) {
+        await syncUserBalanceToSupabase(txResult.updatedRecord.userId, txResult.newBalance);
+      }
+      await syncPaymentToSupabase({
+        userId: txResult.updatedRecord.userId,
+        amount: txResult.updatedRecord.fiatAmount,
+        paymentMethod: methodLabel,
+        transactionId: txResult.updatedRecord.orderId,
+        status: 'completed',
+      });
+    } catch (syncErr) {
+      console.warn('Supabase sync notice after crypto credit:', syncErr);
+    }
+
+    await logActivity(
+      txResult.updatedRecord.userId,
+      'Crypto Deposit Credited',
+      `Order ${txResult.updatedRecord.orderId} (${txResult.updatedRecord.cryptoCurrency} ${txResult.updatedRecord.network}) confirmed & credited ₹${txResult.updatedRecord.fiatAmount.toFixed(2)}.`,
+      '0.0.0.0'
+    );
+  }
+
+  return txResult;
+}
+
+// 1. User: Get Crypto Payment Gateway Config (Safe, Never Exposes Secrets)
+router.get('/user/crypto/config', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const settingsMap = await getSettingsMap();
+    const creds = resolveCryptoProviderCredentials();
+    const cfg = getCryptoConversionSettings(settingsMap);
+    res.json({
+      enabled: cfg.enabled,
+      configured: creds.configured,
+      provider: creds.provider,
+      title: cfg.title,
+      minDepositInr: cfg.minDepositInr,
+      inrPerUsdt: cfg.inrPerUsdt,
+      networks: cfg.networks,
+      instructions: cfg.instructions,
+    });
+  } catch (error) {
+    console.error('Error loading crypto config:', error);
+    res.status(500).json({ error: 'Failed to load crypto payment settings.' });
+  }
+});
+
+// 2. User: Create Official Crypto Payment Invoice
+router.post('/user/crypto/create-invoice', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
+
+    const settingsMap = await getSettingsMap();
+    const cfg = getCryptoConversionSettings(settingsMap);
+    if (!cfg.enabled) {
+      return res.status(403).json({ error: 'Crypto Payment gateway is currently disabled by administrator.' });
+    }
+
+    const creds = resolveCryptoProviderCredentials();
+    if (!creds.configured) {
+      return res.status(503).json({
+        error: 'Crypto merchant credentials are not configured on the server yet. Please contact the administrator.',
+        missingCredentials: true,
+      });
+    }
+
+    const rawAmount = parseFloat(req.body?.amount);
+    const requestedNetwork = normalizeNetworkName(req.body?.network || 'TRC20');
+
+    if (isNaN(rawAmount) || rawAmount < cfg.minDepositInr || rawAmount > 1000000) {
+      return res.status(400).json({
+        error: `Deposit amount must be between ₹${cfg.minDepositInr} and ₹10,00,000.`,
+      });
+    }
+
+    const networkSupported = cfg.networks.some((n) => n.id === requestedNetwork);
+    if (!networkSupported) {
+      return res.status(400).json({ error: `Unsupported or disabled network: ${requestedNetwork}` });
+    }
+
+    const fiatAmount = Number(rawAmount.toFixed(2));
+    const usdAmount = Number((fiatAmount / cfg.inrPerUsdt).toFixed(2));
+    if (usdAmount < 0.5) {
+      return res.status(400).json({ error: 'Converted USD amount is too small for crypto processing.' });
+    }
+
+    const orderId = `CRYP-${req.user.id}-${Date.now()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+    const webhookUrl = getPublicCryptoWebhookUrl(req, settingsMap);
+
+    const invoice = await createCryptoInvoice({
+      orderId,
+      usdAmount,
+      network: requestedNetwork,
+      webhookUrl,
+      description: `YouthSMM Deposit ${orderId} (₹${fiatAmount})`,
+    });
+
+    const [created] = await db
+      .insert(cryptoTransactions)
+      .values({
+        userId: req.user.id,
+        orderId,
+        provider: invoice.provider,
+        providerPaymentId: invoice.providerPaymentId,
+        fiatAmount,
+        fiatCurrency: 'INR',
+        usdAmount,
+        cryptoAmount: invoice.cryptoAmount,
+        cryptoCurrency: invoice.cryptoCurrency,
+        network: invoice.network,
+        payAddress: invoice.payAddress,
+        paymentUrl: invoice.paymentUrl,
+        qrCodeData: invoice.qrCodeData,
+        status: invoice.status,
+        credited: 0,
+        expiresAt: invoice.expiresAt,
+      })
+      .returning();
+
+    await logActivity(
+      req.user.id,
+      'Crypto Invoice Created',
+      `Created ${invoice.provider.toUpperCase()} invoice ${orderId} for ₹${fiatAmount} (${invoice.cryptoAmount || usdAmount} USDT on ${invoice.network}).`,
+      req.ip
+    );
+
+    res.status(201).json({
+      success: true,
+      transaction: created,
+    });
+  } catch (error: any) {
+    console.error('Error creating crypto invoice:', error);
+    res.status(502).json({ error: error?.message || 'Failed to generate crypto payment invoice from provider.' });
+  }
+});
+
+// 3. User: List Crypto Payment History (Automatically marks locally expired pending invoices)
+router.get('/user/crypto/transactions', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
+
+    const list = await db
+      .select()
+      .from(cryptoTransactions)
+      .where(eq(cryptoTransactions.userId, req.user.id))
+      .orderBy(desc(cryptoTransactions.createdAt));
+
+    const nowMs = Date.now();
+    for (const item of list) {
+      if (item.status === 'pending' && item.expiresAt && new Date(item.expiresAt).getTime() < nowMs) {
+        item.status = 'expired';
+        await db
+          .update(cryptoTransactions)
+          .set({ status: 'expired', updatedAt: new Date() })
+          .where(and(eq(cryptoTransactions.id, item.id), eq(cryptoTransactions.credited, 0)));
+      }
+    }
+
+    res.json(list);
+  } catch (error) {
+    console.error('Error fetching user crypto transactions:', error);
+    res.status(500).json({ error: 'Failed to retrieve crypto transactions.' });
+  }
+});
+
+// 4. User: Poll Live Status From Official Provider API (Credits Wallet Only After Verified Provider Confirmation)
+router.get('/user/crypto/status/:orderId', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
+    const orderId = String(req.params.orderId || '').trim();
+    if (!orderId) return res.status(400).json({ error: 'Order ID is required.' });
+
+    const [txRecord] = await db
+      .select()
+      .from(cryptoTransactions)
+      .where(and(eq(cryptoTransactions.orderId, orderId), eq(cryptoTransactions.userId, req.user.id)))
+      .limit(1);
+
+    if (!txRecord) {
+      return res.status(404).json({ error: 'Crypto invoice not found.' });
+    }
+
+    // If already terminal, return immediately
+    if (txRecord.credited === 1 || txRecord.status === 'completed') {
+      const [u] = await db.select().from(users).where(eq(users.id, req.user.id)).limit(1);
+      return res.json({ transaction: txRecord, creditedNow: false, newBalance: u?.balance });
+    }
+
+    const creds = resolveCryptoProviderCredentials();
+    if (creds.configured && (txRecord.providerPaymentId || txRecord.orderId)) {
+      try {
+        const live = await fetchCryptoPaymentStatus({
+          provider: txRecord.provider as any,
+          providerPaymentId: txRecord.providerPaymentId,
+          orderId: txRecord.orderId,
+        });
+
+        // Amount & currency verification before crediting
+        const expectedCrypto = Number(txRecord.cryptoAmount || txRecord.usdAmount || 0);
+        const paidCrypto = live.cryptoAmountPaid ?? live.usdAmountPaid;
+        const sufficientAmount =
+          paidCrypto === null || expectedCrypto <= 0 || paidCrypto >= expectedCrypto * 0.98;
+
+        if (live.status === 'completed' && sufficientAmount) {
+          const credited = await creditCryptoTransactionOnce({
+            txRecord,
+            providerPaymentId: live.providerPaymentId,
+            txHash: live.txHash,
+            cryptoAmountPaid: live.cryptoAmountPaid,
+            rawWebhookPayload: live.rawPayload,
+          });
+          return res.json({
+            transaction: credited.updatedRecord,
+            creditedNow: credited.creditedNow,
+            newBalance: credited.newBalance,
+          });
+        }
+
+        if (live.status === 'completed' && !sufficientAmount) {
+          const [flagged] = await db
+            .update(cryptoTransactions)
+            .set({ status: 'failed', txHash: live.txHash || txRecord.txHash, updatedAt: new Date() })
+            .where(and(eq(cryptoTransactions.id, txRecord.id), eq(cryptoTransactions.credited, 0)))
+            .returning();
+          return res.json({ transaction: flagged || txRecord, creditedNow: false });
+        }
+
+        if (live.status !== txRecord.status || (live.txHash && live.txHash !== txRecord.txHash)) {
+          const [updated] = await db
+            .update(cryptoTransactions)
+            .set({
+              status: live.status,
+              txHash: live.txHash || txRecord.txHash,
+              updatedAt: new Date(),
+            })
+            .where(and(eq(cryptoTransactions.id, txRecord.id), eq(cryptoTransactions.credited, 0)))
+            .returning();
+          return res.json({ transaction: updated || txRecord, creditedNow: false });
+        }
+      } catch (pollErr: any) {
+        console.warn('[Crypto Status Poll Notice]', pollErr?.message || pollErr);
+      }
+    }
+
+    // Expiry guard if past expiration timestamp
+    if (txRecord.status === 'pending' && txRecord.expiresAt && new Date(txRecord.expiresAt).getTime() < Date.now()) {
+      const [expired] = await db
+        .update(cryptoTransactions)
+        .set({ status: 'expired', updatedAt: new Date() })
+        .where(and(eq(cryptoTransactions.id, txRecord.id), eq(cryptoTransactions.credited, 0)))
+        .returning();
+      return res.json({ transaction: expired || txRecord, creditedNow: false });
+    }
+
+    res.json({ transaction: txRecord, creditedNow: false });
+  } catch (error) {
+    console.error('Crypto status check error:', error);
+    res.status(500).json({ error: 'Failed to check crypto transaction status.' });
+  }
+});
+
+// 5. Public Verified Webhook Endpoint (NOWPayments IPN / Heleket / Cryptomus)
+router.post(['/webhooks/crypto', '/crypto/webhook'], async (req: any, res) => {
+  try {
+    const verification = verifyCryptoWebhook({
+      headers: req.headers,
+      body: req.body,
+      rawBody: req.rawBody,
+    });
+
+    if (!verification.valid || !verification.event) {
+      console.warn('[Crypto Webhook Rejected]:', verification.reason);
+      return res.status(401).json({ error: verification.reason || 'Unauthorized webhook signature.' });
+    }
+
+    const ev = verification.event;
+    if (!ev.orderId && !ev.providerPaymentId) {
+      return res.status(400).json({ error: 'Webhook missing order_id and payment identifier.' });
+    }
+
+    const matchCondition =
+      ev.orderId && ev.providerPaymentId
+        ? or(eq(cryptoTransactions.orderId, ev.orderId), eq(cryptoTransactions.providerPaymentId, ev.providerPaymentId))
+        : ev.orderId
+        ? eq(cryptoTransactions.orderId, ev.orderId)
+        : eq(cryptoTransactions.providerPaymentId, ev.providerPaymentId!);
+
+    const [txRecord] = await db
+      .select()
+      .from(cryptoTransactions)
+      .where(matchCondition)
+      .limit(1);
+
+    if (!txRecord) {
+      return res.status(404).json({ error: 'Matching crypto invoice not found.' });
+    }
+
+    // Idempotent exit if already credited
+    if (txRecord.credited === 1 || txRecord.status === 'completed') {
+      return res.status(200).json({ received: true, alreadyCredited: true, status: 'completed' });
+    }
+
+    // Check paid amount tolerance before crediting
+    const expectedCrypto = Number(txRecord.cryptoAmount || txRecord.usdAmount || 0);
+    const paidCrypto = ev.cryptoAmountPaid ?? ev.usdAmountPaid;
+    const sufficientAmount = paidCrypto === null || expectedCrypto <= 0 || paidCrypto >= expectedCrypto * 0.98;
+
+    if (ev.status === 'completed') {
+      if (!sufficientAmount) {
+        await db
+          .update(cryptoTransactions)
+          .set({
+            status: 'failed',
+            txHash: ev.txHash || txRecord.txHash,
+            lastWebhookPayload: ev.rawPayload.slice(0, 4000),
+            updatedAt: new Date(),
+          })
+          .where(and(eq(cryptoTransactions.id, txRecord.id), eq(cryptoTransactions.credited, 0)));
+        return res.status(200).json({ received: true, status: 'failed', reason: 'Underpayment detected' });
+      }
+
+      const creditRes = await creditCryptoTransactionOnce({
+        txRecord,
+        providerPaymentId: ev.providerPaymentId,
+        txHash: ev.txHash,
+        cryptoAmountPaid: ev.cryptoAmountPaid,
+        rawWebhookPayload: ev.rawPayload,
+      });
+
+      return res.status(200).json({
+        received: true,
+        status: 'completed',
+        creditedNow: creditRes.creditedNow,
+      });
+    }
+
+    // Update non-completed status (pending, confirming, expired, failed)
+    await db
+      .update(cryptoTransactions)
+      .set({
+        status: ev.status,
+        providerPaymentId: ev.providerPaymentId || txRecord.providerPaymentId,
+        txHash: ev.txHash || txRecord.txHash,
+        lastWebhookPayload: ev.rawPayload.slice(0, 4000),
+        updatedAt: new Date(),
+      })
+      .where(and(eq(cryptoTransactions.id, txRecord.id), eq(cryptoTransactions.credited, 0)));
+
+    res.status(200).json({ received: true, status: ev.status });
+  } catch (error) {
+    console.error('Crypto webhook error:', error);
+    res.status(500).json({ error: 'Webhook processing failed.' });
+  }
+});
+
+// 6. Admin: Safe Masked Crypto Gateway Readiness & Webhook Info (Never Returns Secrets)
+router.get('/admin/crypto/status', requireAdmin, async (req: AuthRequest, res) => {
+  try {
+    const settingsMap = await getSettingsMap();
+    const creds = resolveCryptoProviderCredentials();
+    res.json({
+      provider: creds.provider,
+      configured: creds.configured,
+      apiKeyConfigured: creds.apiKeyConfigured,
+      merchantIdConfigured: creds.merchantIdConfigured,
+      webhookSecretConfigured: creds.webhookSecretConfigured,
+      webhookUrl: getPublicCryptoWebhookUrl(req, settingsMap),
+      supportedNetworks: SUPPORTED_CRYPTO_NETWORKS,
+    });
+  } catch (error) {
+    console.error('Admin crypto status error:', error);
+    res.status(500).json({ error: 'Failed to check crypto gateway configuration status.' });
+  }
+});
+
+// 7. Admin: List All Crypto Transactions Across Users
+router.get('/admin/crypto/transactions', requireAdmin, async (req: AuthRequest, res) => {
+  try {
+    const rows = await db
+      .select({
+        id: cryptoTransactions.id,
+        userId: cryptoTransactions.userId,
+        paymentId: cryptoTransactions.paymentId,
+        orderId: cryptoTransactions.orderId,
+        provider: cryptoTransactions.provider,
+        providerPaymentId: cryptoTransactions.providerPaymentId,
+        fiatAmount: cryptoTransactions.fiatAmount,
+        fiatCurrency: cryptoTransactions.fiatCurrency,
+        usdAmount: cryptoTransactions.usdAmount,
+        cryptoAmount: cryptoTransactions.cryptoAmount,
+        cryptoCurrency: cryptoTransactions.cryptoCurrency,
+        network: cryptoTransactions.network,
+        payAddress: cryptoTransactions.payAddress,
+        paymentUrl: cryptoTransactions.paymentUrl,
+        txHash: cryptoTransactions.txHash,
+        status: cryptoTransactions.status,
+        credited: cryptoTransactions.credited,
+        expiresAt: cryptoTransactions.expiresAt,
+        createdAt: cryptoTransactions.createdAt,
+        updatedAt: cryptoTransactions.updatedAt,
+        userEmail: users.email,
+        userName: users.name,
+      })
+      .from(cryptoTransactions)
+      .leftJoin(users, eq(cryptoTransactions.userId, users.id))
+      .orderBy(desc(cryptoTransactions.createdAt));
+
+    res.json(rows);
+  } catch (error) {
+    console.error('Admin crypto transactions error:', error);
+    res.status(500).json({ error: 'Failed to retrieve crypto transactions.' });
   }
 });
 
@@ -6860,7 +7432,13 @@ router.get(['/public-settings', '/public/settings', '/settings/public'], async (
       'phonepeSaltKey',
       'phonepeSaltIndex',
       'razorpayKeySecret',
-      'googleClientSecret'
+      'googleClientSecret',
+      'cryptoApiKey',
+      'cryptoWebhookSecret',
+      'nowpaymentsApiKey',
+      'nowpaymentsIpnSecret',
+      'heleketApiKey',
+      'cryptomusApiKey',
     ];
     for (const [key, val] of Object.entries(map)) {
       if (!privateKeys.includes(key)) {

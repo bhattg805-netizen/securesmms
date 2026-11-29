@@ -196,4 +196,61 @@ export interface AdminStats {
   statusChart: { status: string; count: number }[];
 }
 
+export type CryptoTransactionStatus = 'pending' | 'confirming' | 'completed' | 'expired' | 'failed';
+
+export interface CryptoNetworkOption {
+  id: string;
+  label: string;
+  currency: string;
+  network: string;
+}
+
+export interface CryptoGatewayConfig {
+  enabled: boolean;
+  configured: boolean;
+  provider: string;
+  title: string;
+  minDepositInr: number;
+  inrPerUsdt: number;
+  networks: CryptoNetworkOption[];
+  instructions: string;
+}
+
+export interface CryptoTransaction {
+  id: number;
+  userId: number;
+  paymentId?: number | null;
+  orderId: string;
+  provider: string;
+  providerPaymentId?: string | null;
+  fiatAmount: number;
+  fiatCurrency: string;
+  usdAmount: number;
+  cryptoAmount?: number | null;
+  cryptoCurrency: string;
+  network: string;
+  payAddress?: string | null;
+  paymentUrl?: string | null;
+  qrCodeData?: string | null;
+  txHash?: string | null;
+  status: CryptoTransactionStatus | string;
+  credited: number;
+  expiresAt?: string | null;
+  createdAt: string;
+  updatedAt?: string;
+  userEmail?: string | null;
+  userName?: string | null;
+}
+
+export interface AdminCryptoStatus {
+  provider: string;
+  configured: boolean;
+  apiKeyConfigured: boolean;
+  merchantIdConfigured: boolean;
+  webhookSecretConfigured: boolean;
+  webhookUrl: string;
+  supportedNetworks: CryptoNetworkOption[];
+}
+
+
 

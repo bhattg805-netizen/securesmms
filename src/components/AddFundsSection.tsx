@@ -14,7 +14,11 @@ import {
   ArrowRight,
   Edit3,
   CreditCard,
+  Coins,
+  ExternalLink,
+  Timer,
 } from 'lucide-react';
+import type { CryptoGatewayConfig, CryptoTransaction } from '../types';
 
 interface AddFundsSectionProps {
   token: string;
@@ -51,6 +55,21 @@ export const AddFundsSection: React.FC<AddFundsSectionProps> = ({
   const [copiedText, setCopiedText] = useState<string>('');
   const [qrType, setQrType] = useState<'bharatpe' | 'dynamic'>('bharatpe');
 
+  // Payment Gateway Method Switcher ('bharatpe' default preserved)
+  const [paymentMethod, setPaymentMethod] = useState<'bharatpe' | 'crypto'>('bharatpe');
+
+  // Crypto Merchant Payment Gateway States
+  const [cryptoConfig, setCryptoConfig] = useState<CryptoGatewayConfig | null>(null);
+  const [cryptoAmount, setCryptoAmount] = useState<string>('');
+  const [selectedCryptoNetwork, setSelectedCryptoNetwork] = useState<string>('TRC20');
+  const [creatingCryptoInvoice, setCreatingCryptoInvoice] = useState<boolean>(false);
+  const [cryptoError, setCryptoError] = useState<string>('');
+  const [cryptoSuccess, setCryptoSuccess] = useState<string>('');
+  const [activeCryptoInvoice, setActiveCryptoInvoice] = useState<CryptoTransaction | null>(null);
+  const [cryptoTransactions, setCryptoTransactions] = useState<CryptoTransaction[]>([]);
+  const [pollingCryptoStatus, setPollingCryptoStatus] = useState<boolean>(false);
+  const [countdownLabel, setCountdownLabel] = useState<string>('');
+
   // BharatPe Merchant Details from Backend / Admin Settings
   const bharatpeMerchantName = publicSettings?.bharatpeMerchantName || publicSettings?.allUpiMerchantName || 'PRIYA';
   const bharatpeVpa = publicSettings?.bharatpeVpa || publicSettings?.allUpiVpa || 'BHARATPE2H0D0Q1Y4T29351@unitype';
@@ -70,9 +89,146 @@ export const AddFundsSection: React.FC<AddFundsSectionProps> = ({
     }
   };
 
+  const fetchCryptoConfig = async () => {
+    try {
+      const res = await fetch('/api/user/crypto/config', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data: CryptoGatewayConfig = await res.json();
+        setCryptoConfig(data);
+        if (data.networks && data.networks.length > 0 && !data.networks.some((n) => n.id === selectedCryptoNetwork)) {
+          setSelectedCryptoNetwork(data.networks[0].id);
+        }
+      }
+    } catch (err) {
+      console.error('Error loading crypto config:', err);
+    }
+  };
+
+  const fetchCryptoTransactions = async () => {
+    try {
+      const res = await fetch('/api/user/crypto/transactions', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data: CryptoTransaction[] = await res.json();
+        setCryptoTransactions(data);
+      }
+    } catch (err) {
+      console.error('Error loading crypto transactions:', err);
+    }
+  };
+
   useEffect(() => {
     fetchPayments();
+    fetchCryptoConfig();
+    fetchCryptoTransactions();
   }, [token]);
+
+  // Countdown timer for active crypto invoice expiration
+  useEffect(() => {
+    if (!activeCryptoInvoice?.expiresAt || !['pending', 'confirming'].includes(activeCryptoInvoice.status)) {
+      setCountdownLabel('');
+      return;
+    }
+    const updateTimer = () => {
+      const diffMs = new Date(activeCryptoInvoice.expiresAt!).getTime() - Date.now();
+      if (diffMs <= 0) {
+        setCountdownLabel('00:00');
+        return;
+      }
+      const mins = Math.floor(diffMs / 60000);
+      const secs = Math.floor((diffMs % 60000) / 1000);
+      setCountdownLabel(`${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`);
+    };
+    updateTimer();
+    const timer = setInterval(updateTimer, 1000);
+    return () => clearInterval(timer);
+  }, [activeCryptoInvoice]);
+
+  const checkActiveCryptoStatus = async (orderIdToCheck: string, silent = false) => {
+    if (!orderIdToCheck) return;
+    if (!silent) setPollingCryptoStatus(true);
+    try {
+      const res = await fetch(`/api/user/crypto/status/${encodeURIComponent(orderIdToCheck)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (res.ok && data.transaction) {
+        setActiveCryptoInvoice(data.transaction);
+        setCryptoTransactions((prev) =>
+          prev.some((t) => t.orderId === data.transaction.orderId)
+            ? prev.map((t) => (t.orderId === data.transaction.orderId ? data.transaction : t))
+            : [data.transaction, ...prev]
+        );
+        if (data.transaction.status === 'completed') {
+          setCryptoSuccess(
+            `Crypto Payment Confirmed! ₹${Number(data.transaction.fiatAmount).toFixed(2)} credited to your YouthSMM wallet.`
+          );
+          onRefreshProfile();
+          fetchPayments();
+          fetchCryptoTransactions();
+        }
+      }
+    } catch (err) {
+      if (!silent) setCryptoError('Unable to check payment status right now. Please try again.');
+    } finally {
+      if (!silent) setPollingCryptoStatus(false);
+    }
+  };
+
+  // Automatic status polling while invoice is Pending or Confirming
+  useEffect(() => {
+    if (
+      paymentMethod !== 'crypto' ||
+      !activeCryptoInvoice ||
+      !['pending', 'confirming'].includes(activeCryptoInvoice.status)
+    ) {
+      return;
+    }
+    const poll = setInterval(() => {
+      checkActiveCryptoStatus(activeCryptoInvoice.orderId, true);
+    }, 8000);
+    return () => clearInterval(poll);
+  }, [paymentMethod, activeCryptoInvoice?.orderId, activeCryptoInvoice?.status]);
+
+  const handleCreateCryptoInvoice = async () => {
+    setCryptoError('');
+    setCryptoSuccess('');
+    const amt = parseFloat(cryptoAmount);
+    const minInr = cryptoConfig?.minDepositInr || 100;
+    if (isNaN(amt) || amt < minInr) {
+      setCryptoError(`Minimum Crypto deposit amount is ₹${minInr}.`);
+      return;
+    }
+
+    setCreatingCryptoInvoice(true);
+    try {
+      const res = await fetch('/api/user/crypto/create-invoice', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          amount: amt,
+          network: selectedCryptoNetwork,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success || !data.transaction) {
+        setCryptoError(data.error || 'Could not generate crypto payment invoice.');
+      } else {
+        setActiveCryptoInvoice(data.transaction);
+        fetchCryptoTransactions();
+      }
+    } catch (err) {
+      setCryptoError('Network error generating crypto invoice. Please try again.');
+    } finally {
+      setCreatingCryptoInvoice(false);
+    }
+  };
 
   const handleCopy = (text: string, label: string) => {
     if (!text) return;
@@ -244,22 +400,364 @@ export const AddFundsSection: React.FC<AddFundsSectionProps> = ({
       {/* ========================================================================= */}
       <div className={`${isDarkMode ? 'bg-[#1C1C1C] border-[#292929] text-white shadow-xl shadow-black/40' : 'bg-white border-gray-200'} rounded-3xl p-5 sm:p-8 border w-full min-w-0 space-y-6`}>
         
-        {/* Card Header Badge */}
+        {/* Gateway Method Selector */}
         <div className="flex items-center justify-between flex-wrap gap-2 pb-4 border-b border-white/5">
-          <span className="px-3.5 py-1.5 rounded-xl bg-[#FF3030]/15 text-[#FF3030] border border-[#FF3030]/30 text-xs font-black uppercase tracking-wider flex items-center space-x-1.5">
-            <Zap className="w-3.5 h-3.5 text-[#FF3030]" />
-            <span>BharatPe Instant UPI</span>
-          </span>
-          <span className="text-xs font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-3 py-1 rounded-full flex items-center space-x-1.5">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            <span>Zero Fee • Instant UTR Credit</span>
-          </span>
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => setPaymentMethod('bharatpe')}
+              className={`px-3.5 py-2 rounded-xl text-xs font-black uppercase tracking-wider flex items-center space-x-1.5 border transition-all cursor-pointer ${
+                paymentMethod === 'bharatpe'
+                  ? 'bg-[#FF3030]/15 text-[#FF3030] border-[#FF3030]/30 shadow-xs'
+                  : isDarkMode
+                  ? 'bg-[#141414] border-[#292929] text-gray-400 hover:text-white'
+                  : 'bg-gray-50 border-gray-200 text-gray-600 hover:text-gray-900'
+              }`}
+            >
+              <Zap className="w-3.5 h-3.5" />
+              <span>BharatPe Instant UPI</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setPaymentMethod('crypto')}
+              className={`px-3.5 py-2 rounded-xl text-xs font-black uppercase tracking-wider flex items-center space-x-1.5 border transition-all cursor-pointer ${
+                paymentMethod === 'crypto'
+                  ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30 shadow-xs'
+                  : isDarkMode
+                  ? 'bg-[#141414] border-[#292929] text-gray-400 hover:text-white'
+                  : 'bg-gray-50 border-gray-200 text-gray-600 hover:text-gray-900'
+              }`}
+            >
+              <Coins className="w-3.5 h-3.5" />
+              <span>Crypto Payment</span>
+            </button>
+          </div>
+
+          {paymentMethod === 'bharatpe' ? (
+            <span className="text-xs font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-3 py-1 rounded-full flex items-center space-x-1.5">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span>Zero Fee • Instant UTR Credit</span>
+            </span>
+          ) : (
+            <span className="text-xs font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-3 py-1 rounded-full flex items-center space-x-1.5">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span>USDT (TRC20 / BEP20) • Auto Credit</span>
+            </span>
+          )}
         </div>
+
+        {/* ======================================================================= */}
+        {/* CRYPTO PAYMENT GATEWAY FLOW                                             */}
+        {/* ======================================================================= */}
+        {paymentMethod === 'crypto' && (
+          <div className="space-y-6 animate-in fade-in duration-200">
+            {cryptoConfig && !cryptoConfig.enabled ? (
+              <div className="p-5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-start space-x-2.5">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span className="font-semibold">Crypto Payment is currently disabled by the administrator. Please use BharatPe Instant UPI or check back shortly.</span>
+              </div>
+            ) : cryptoConfig && !cryptoConfig.configured ? (
+              <div className="p-5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-start space-x-2.5">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span className="font-semibold">Crypto Merchant API credentials are not configured on the server yet. Please contact the administrator to enable live USDT deposits.</span>
+              </div>
+            ) : !activeCryptoInvoice ? (
+              <div className="space-y-5">
+                <div className="space-y-2">
+                  <label className={`block text-xs font-black uppercase tracking-wider ${isDarkMode ? 'text-gray-300' : 'text-gray-700'}`}>
+                    Deposit Amount in INR (Minimum ₹{cryptoConfig?.minDepositInr || 100})
+                  </label>
+                  <div className="relative">
+                    <span className="absolute left-4 top-1/2 -translate-y-1/2 font-mono font-black text-gray-400 text-2xl pointer-events-none">₹</span>
+                    <input
+                      type="number"
+                      min={cryptoConfig?.minDepositInr || 100}
+                      step="any"
+                      placeholder={`Enter INR amount (e.g. ${cryptoConfig?.minDepositInr || 500})`}
+                      value={cryptoAmount}
+                      onChange={(e) => {
+                        setCryptoAmount(e.target.value);
+                        setCryptoError('');
+                      }}
+                      className={`w-full pl-11 pr-32 py-4 rounded-2xl font-mono font-black text-2xl focus:outline-none transition-all box-border ${
+                        isDarkMode
+                          ? 'bg-[#141414] border border-[#2A2A2A] focus:border-emerald-500 text-white placeholder-gray-600'
+                          : 'bg-gray-50 border border-gray-300 focus:border-emerald-500 text-gray-900 placeholder-gray-400 shadow-xs'
+                      }`}
+                    />
+                    {cryptoAmount && !isNaN(parseFloat(cryptoAmount)) && parseFloat(cryptoAmount) > 0 && (
+                      <span className="absolute right-4 top-1/2 -translate-y-1/2 font-mono text-xs font-bold text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-lg border border-emerald-500/20">
+                        ≈ {(parseFloat(cryptoAmount) / (cryptoConfig?.inrPerUsdt || 85)).toFixed(2)} USDT
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Quick Amount Shortcuts */}
+                <div className="flex flex-wrap gap-2">
+                  {[100, 500, 1000, 2500, 5000].map((q) => (
+                    <button
+                      key={q}
+                      type="button"
+                      onClick={() => {
+                        setCryptoAmount(String(q));
+                        setCryptoError('');
+                      }}
+                      className={`px-4 py-2 rounded-xl text-xs font-bold font-mono transition-all cursor-pointer ${
+                        cryptoAmount === String(q)
+                          ? 'bg-emerald-600 text-white shadow-md'
+                          : isDarkMode
+                          ? 'bg-[#141414] border border-[#262626] text-gray-300 hover:border-emerald-500'
+                          : 'bg-gray-50 border border-gray-200 text-gray-700 hover:border-emerald-500'
+                      }`}
+                    >
+                      +₹{q}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Network Selection */}
+                <div className="space-y-2">
+                  <label className={`block text-xs font-black uppercase tracking-wider ${isDarkMode ? 'text-gray-300' : 'text-gray-700'}`}>
+                    Select Cryptocurrency & Network
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {(cryptoConfig?.networks || [
+                      { id: 'TRC20', label: 'USDT (TRC20 — TRON)', currency: 'USDT', network: 'TRC20' },
+                      { id: 'BEP20', label: 'USDT (BEP20 — BSC Smart Chain)', currency: 'USDT', network: 'BEP20' },
+                    ]).map((net) => (
+                      <button
+                        key={net.id}
+                        type="button"
+                        onClick={() => setSelectedCryptoNetwork(net.id)}
+                        className={`p-3.5 rounded-2xl border text-left flex items-center justify-between transition-all cursor-pointer ${
+                          selectedCryptoNetwork === net.id
+                            ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-400'
+                            : isDarkMode
+                            ? 'bg-[#141414] border-[#262626] text-gray-300 hover:border-white/20'
+                            : 'bg-gray-50 border-gray-200 text-gray-700 hover:border-gray-300'
+                        }`}
+                      >
+                        <div>
+                          <div className="text-xs font-black">{net.label}</div>
+                          <div className="text-[10px] opacity-75 font-mono">1 USDT ≈ ₹{(cryptoConfig?.inrPerUsdt || 85).toFixed(2)}</div>
+                        </div>
+                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-black font-mono ${
+                          selectedCryptoNetwork === net.id ? 'bg-emerald-500 text-white' : 'bg-white/10 text-gray-400'
+                        }`}>
+                          {net.network}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {cryptoError && (
+                  <div className="p-4 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-400 text-xs flex items-start space-x-2.5">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span className="font-semibold">{cryptoError}</span>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={handleCreateCryptoInvoice}
+                  disabled={creatingCryptoInvoice || !cryptoAmount || parseFloat(cryptoAmount) < (cryptoConfig?.minDepositInr || 100)}
+                  className="w-full py-4 px-5 rounded-2xl font-black text-sm uppercase tracking-wider text-white shadow-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center justify-center space-x-2 cursor-pointer"
+                >
+                  {creatingCryptoInvoice ? (
+                    <>
+                      <RefreshCw className="w-5 h-5 animate-spin shrink-0" />
+                      <span>Creating Official Payment Invoice...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Coins className="w-5 h-5 shrink-0" />
+                      <span>Generate Crypto Invoice</span>
+                      <ArrowRight className="w-4 h-4 shrink-0" />
+                    </>
+                  )}
+                </button>
+              </div>
+            ) : (
+              /* LIVE CRYPTO INVOICE DISPLAY */
+              <div className="space-y-5 animate-in fade-in duration-200">
+                <div className={`p-4 rounded-2xl border flex items-center justify-between flex-wrap gap-3 ${
+                  isDarkMode ? 'bg-[#141414] border-[#262626]' : 'bg-gray-50 border-gray-200'
+                }`}>
+                  <div>
+                    <div className="text-[10px] font-bold uppercase text-gray-400">Invoice / Transaction ID</div>
+                    <div className="flex items-center space-x-2 mt-0.5">
+                      <span className="font-mono text-xs sm:text-sm font-black">{activeCryptoInvoice.orderId}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(activeCryptoInvoice.orderId, 'orderId')}
+                        className="text-gray-400 hover:text-emerald-400 cursor-pointer"
+                        title="Copy Order ID"
+                      >
+                        {copiedText === 'orderId' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    {countdownLabel && ['pending', 'confirming'].includes(activeCryptoInvoice.status) && (
+                      <span className="px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs font-mono font-bold flex items-center space-x-1.5">
+                        <Timer className="w-3.5 h-3.5" />
+                        <span>Expires in {countdownLabel}</span>
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveCryptoInvoice(null);
+                        setCryptoError('');
+                        setCryptoSuccess('');
+                      }}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                        isDarkMode ? 'bg-[#1E1E1E] border-[#333] text-gray-300 hover:text-white' : 'bg-white border-gray-300 text-gray-700'
+                      }`}
+                    >
+                      New Deposit
+                    </button>
+                  </div>
+                </div>
+
+                {cryptoSuccess && (
+                  <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs flex items-start space-x-2.5">
+                    <CheckCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span className="font-bold">{cryptoSuccess}</span>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+                  {/* Real Provider QR Code */}
+                  {activeCryptoInvoice.qrCodeData && (
+                    <div className={`md:col-span-5 p-4 rounded-2xl border flex flex-col items-center text-center space-y-3 ${
+                      isDarkMode ? 'bg-[#141414] border-[#262626]' : 'bg-gray-50 border-gray-200'
+                    }`}>
+                      <div className="bg-white p-3 rounded-2xl shadow-md">
+                        <img
+                          src={activeCryptoInvoice.qrCodeData}
+                          alt={`${activeCryptoInvoice.cryptoCurrency} ${activeCryptoInvoice.network} Payment QR`}
+                          className="w-44 h-44 object-contain"
+                        />
+                      </div>
+                      <p className="text-[11px] text-gray-400">
+                        Scan with any {activeCryptoInvoice.network} wallet to pay exact amount
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Invoice Payment Details */}
+                  <div className={`${activeCryptoInvoice.qrCodeData ? 'md:col-span-7' : 'md:col-span-12'} space-y-3.5`}>
+                    <div className={`p-4 rounded-2xl border space-y-3 ${
+                      isDarkMode ? 'bg-[#141414] border-[#262626]' : 'bg-gray-50 border-gray-200'
+                    }`}>
+                      <div className="flex items-center justify-between flex-wrap gap-2">
+                        <div>
+                          <div className="text-[10px] uppercase font-bold text-gray-400">Send Exact Crypto Amount</div>
+                          <div className="text-xl font-black font-mono text-emerald-400 flex items-center space-x-2 mt-0.5">
+                            <span>{activeCryptoInvoice.cryptoAmount ?? activeCryptoInvoice.usdAmount} {activeCryptoInvoice.cryptoCurrency}</span>
+                            <button
+                              type="button"
+                              onClick={() => handleCopy(String(activeCryptoInvoice.cryptoAmount ?? activeCryptoInvoice.usdAmount), 'cryptoAmt')}
+                              className="text-gray-400 hover:text-emerald-400 cursor-pointer"
+                            >
+                              {copiedText === 'cryptoAmt' ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="text-right">
+                          <div className="text-[10px] uppercase font-bold text-gray-400">Wallet Credit</div>
+                          <div className="text-base font-black font-mono">₹{Number(activeCryptoInvoice.fiatAmount).toFixed(2)}</div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between text-xs pt-2 border-t border-white/5">
+                        <span className="text-gray-400 font-semibold">Network:</span>
+                        <span className="px-2.5 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-400 font-mono font-black border border-emerald-500/30">
+                          {activeCryptoInvoice.cryptoCurrency} • {activeCryptoInvoice.network}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-gray-400 font-semibold">Verification Status:</span>
+                        <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase ${
+                          activeCryptoInvoice.status === 'completed'
+                            ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                            : activeCryptoInvoice.status === 'confirming'
+                            ? 'bg-blue-500/15 text-blue-400 border border-blue-500/30'
+                            : activeCryptoInvoice.status === 'pending'
+                            ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30'
+                            : 'bg-red-500/15 text-red-400 border border-red-500/30'
+                        }`}>
+                          {activeCryptoInvoice.status}
+                        </span>
+                      </div>
+                    </div>
+
+                    {activeCryptoInvoice.payAddress && (
+                      <div className={`p-4 rounded-2xl border space-y-2 ${
+                        isDarkMode ? 'bg-[#141414] border-[#262626]' : 'bg-gray-50 border-gray-200'
+                      }`}>
+                        <div className="text-[10px] uppercase font-bold text-gray-400">
+                          Official {activeCryptoInvoice.network} Deposit Address
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <code className="text-xs font-mono font-bold break-all text-emerald-400">
+                            {activeCryptoInvoice.payAddress}
+                          </code>
+                          <button
+                            type="button"
+                            onClick={() => handleCopy(activeCryptoInvoice.payAddress!, 'payAddress')}
+                            className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shrink-0 flex items-center space-x-1 cursor-pointer"
+                          >
+                            {copiedText === 'payAddress' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                            <span>{copiedText === 'payAddress' ? 'Copied' : 'Copy'}</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => checkActiveCryptoStatus(activeCryptoInvoice.orderId, false)}
+                        disabled={pollingCryptoStatus}
+                        className="flex-1 py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black uppercase tracking-wider flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-50"
+                      >
+                        <RefreshCw className={`w-4 h-4 ${pollingCryptoStatus ? 'animate-spin' : ''}`} />
+                        <span>{pollingCryptoStatus ? 'Checking Blockchain...' : 'Check Payment Status'}</span>
+                      </button>
+
+                      {activeCryptoInvoice.paymentUrl && (
+                        <a
+                          href={activeCryptoInvoice.paymentUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className={`py-3 px-4 rounded-xl border text-xs font-bold flex items-center space-x-1.5 ${
+                            isDarkMode ? 'bg-[#141414] border-[#292929] text-gray-200 hover:border-emerald-500' : 'bg-white border-gray-300 text-gray-800'
+                          }`}
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          <span>Provider Page</span>
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* ======================================================================= */}
         {/* STAGE 1: ENTER AMOUNT (BEFORE QR IS GENERATED)                          */}
         {/* ======================================================================= */}
-        {!isQrGenerated ? (
+        {paymentMethod === 'bharatpe' && (!isQrGenerated ? (
           <div className="space-y-6 animate-in fade-in duration-200">
             <div className="space-y-2">
               <label className={`block text-xs font-black uppercase tracking-wider ${isDarkMode ? 'text-gray-300' : 'text-gray-700'}`}>
@@ -566,9 +1064,110 @@ export const AddFundsSection: React.FC<AddFundsSectionProps> = ({
             </div>
 
           </div>
-        )}
+        ))}
 
       </div>
+
+      {/* ========================================================================= */}
+      {/* CRYPTO PAYMENT INVOICES & VERIFICATION HISTORY                            */}
+      {/* ========================================================================= */}
+      {(paymentMethod === 'crypto' || cryptoTransactions.length > 0) && (
+        <div className={`${isDarkMode ? 'bg-[#1C1C1C] border-[#292929] text-white shadow-xl shadow-black/40' : 'bg-white border-gray-200'} rounded-3xl p-5 sm:p-7 border space-y-4 w-full min-w-0`}>
+          <div className="flex justify-between items-center flex-wrap gap-2">
+            <div className="min-w-0 flex-1">
+              <h3 className={`text-base font-black ${isDarkMode ? 'text-white' : 'text-gray-900'} truncate`}>
+                Crypto Payment History
+              </h3>
+              <p className={`text-xs ${isDarkMode ? 'text-gray-400' : 'text-gray-500'} truncate`}>
+                Invoices, blockchain networks, and automatic webhook verification statuses
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={fetchCryptoTransactions}
+              className={`p-2.5 rounded-xl border transition-all cursor-pointer shrink-0 ${
+                isDarkMode ? 'bg-[#141414] border-[#282828] text-gray-300 hover:bg-[#202020]' : 'bg-gray-100 border-gray-200 text-gray-700 hover:bg-gray-200'
+              }`}
+              title="Refresh Crypto History"
+            >
+              <RefreshCw className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="overflow-x-auto w-full max-w-full touch-scroll-x rounded-xl">
+            <table className="w-full min-w-[640px] text-left border-collapse">
+              <thead>
+                <tr className={`border-b text-[11px] font-black uppercase tracking-wider ${
+                  isDarkMode ? 'border-[#282828] text-gray-400 bg-[#141414]' : 'border-gray-200 text-gray-600 bg-gray-50'
+                }`}>
+                  <th className="px-4 py-3 rounded-l-xl">Transaction ID</th>
+                  <th className="px-4 py-3">Crypto & Network</th>
+                  <th className="px-4 py-3">Address / TxHash</th>
+                  <th className="px-4 py-3 text-right">Amount</th>
+                  <th className="px-4 py-3 text-center">Status</th>
+                  <th className="px-4 py-3 text-right rounded-r-xl">Details</th>
+                </tr>
+              </thead>
+              <tbody className={`divide-y text-xs font-semibold ${isDarkMode ? 'divide-[#262626]' : 'divide-gray-100'}`}>
+                {cryptoTransactions.length > 0 ? (
+                  cryptoTransactions.map((tx) => (
+                    <tr key={tx.id} className={isDarkMode ? 'hover:bg-[#222222]' : 'hover:bg-gray-50'}>
+                      <td className="px-4 py-3.5 font-mono text-[11px] font-bold">{tx.orderId}</td>
+                      <td className="px-4 py-3.5">
+                        <div className="font-bold text-emerald-400">{tx.cryptoAmount ?? tx.usdAmount} {tx.cryptoCurrency}</div>
+                        <div className="text-[10px] text-gray-400 font-mono">{tx.network} • {tx.provider.toUpperCase()}</div>
+                      </td>
+                      <td className="px-4 py-3.5 font-mono text-[11px] text-gray-400 max-w-[190px] truncate" title={tx.txHash || tx.payAddress || ''}>
+                        {tx.txHash ? `Tx: ${tx.txHash}` : tx.payAddress || '-'}
+                      </td>
+                      <td className="px-4 py-3.5 text-right font-mono font-black text-emerald-400">
+                        +{formatAmount(tx.fiatAmount)}
+                      </td>
+                      <td className="px-4 py-3.5 text-center">
+                        <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase inline-flex items-center space-x-1 ${
+                          tx.status === 'completed'
+                            ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+                            : tx.status === 'confirming'
+                            ? 'bg-blue-500/10 text-blue-400 border border-blue-500/20'
+                            : tx.status === 'pending'
+                            ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
+                            : 'bg-red-500/10 text-red-400 border border-red-500/20'
+                        }`}>
+                          <span>{tx.status}</span>
+                        </span>
+                      </td>
+                      <td className="px-4 py-3.5 text-right">
+                        {['pending', 'confirming'].includes(tx.status) ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPaymentMethod('crypto');
+                              setActiveCryptoInvoice(tx);
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25 text-[11px] font-bold cursor-pointer"
+                          >
+                            View Invoice
+                          </button>
+                        ) : (
+                          <span className="font-mono text-[11px] text-gray-500">
+                            {new Date(tx.createdAt).toLocaleDateString()} {new Date(tx.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={6} className="text-center py-8 text-gray-500 text-xs">
+                      No crypto payment invoices created yet.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* ========================================================================= */}
       {/* RECENT DEPOSITS & VERIFICATION STATUS LEDGER                              */}
