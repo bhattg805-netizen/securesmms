@@ -60,6 +60,136 @@ export const SUPPORTED_CRYPTO_NETWORKS: CryptoNetworkOption[] = [
   { id: 'TON', label: 'USDT (TON Network)', currency: 'USDT', network: 'TON' },
 ];
 
+export interface LiveUsdtInrRateResult {
+  rate: number;
+  source: string;
+  fetchedAt: string;
+  isLive: boolean;
+}
+
+let cachedLiveUsdtInr: { data: LiveUsdtInrRateResult; expiresAt: number } | null = null;
+
+function isValidInrRate(val: any): val is number {
+  const num = Number(val);
+  return Number.isFinite(num) && num >= 40 && num <= 200;
+}
+
+async function fetchWithTimeout(url: string, headers: Record<string, string> = {}, timeoutMs = 4500): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { headers, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function fetchLiveUsdtToInrRate(fallbackRate = 85, forceRefresh = false): Promise<LiveUsdtInrRateResult> {
+  const now = Date.now();
+  if (!forceRefresh && cachedLiveUsdtInr && cachedLiveUsdtInr.expiresAt > now) {
+    return cachedLiveUsdtInr.data;
+  }
+
+  const uaHeaders = {
+    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+    'Accept-Language': 'en-US,en;q=0.9',
+  };
+
+  // 1. Primary: Google Finance Live USDT-INR quote
+  try {
+    const resp = await fetchWithTimeout('https://www.google.com/finance/quote/USDT-INR', uaHeaders, 4500);
+    if (resp.ok) {
+      const html = await resp.text();
+      const match = html.match(/data-last-price="([0-9]+(?:\.[0-9]+)?)"/i);
+      const parsed = match ? Number(match[1]) : NaN;
+      if (isValidInrRate(parsed)) {
+        const result: LiveUsdtInrRateResult = {
+          rate: Number(parsed.toFixed(2)),
+          source: 'Google Finance (USDT-INR)',
+          fetchedAt: new Date().toISOString(),
+          isLive: true,
+        };
+        cachedLiveUsdtInr = { data: result, expiresAt: now + 3 * 60 * 1000 };
+        return result;
+      }
+    }
+  } catch {
+    // Fallback to next live source
+  }
+
+  // 2. Secondary: Google Finance Live USD-INR quote (USDT tracks 1 USD)
+  try {
+    const resp = await fetchWithTimeout('https://www.google.com/finance/quote/USD-INR', uaHeaders, 4000);
+    if (resp.ok) {
+      const html = await resp.text();
+      const match = html.match(/data-last-price="([0-9]+(?:\.[0-9]+)?)"/i);
+      const parsed = match ? Number(match[1]) : NaN;
+      if (isValidInrRate(parsed)) {
+        const result: LiveUsdtInrRateResult = {
+          rate: Number(parsed.toFixed(2)),
+          source: 'Google Finance (USD-INR)',
+          fetchedAt: new Date().toISOString(),
+          isLive: true,
+        };
+        cachedLiveUsdtInr = { data: result, expiresAt: now + 3 * 60 * 1000 };
+        return result;
+      }
+    }
+  } catch {
+    // Fallback to next live source
+  }
+
+  // 3. Tertiary: CoinGecko Live Tether/INR market price
+  try {
+    const resp = await fetchWithTimeout('https://api.coingecko.com/api/v3/simple/price?ids=tether&vs_currencies=inr', { Accept: 'application/json' }, 4000);
+    if (resp.ok) {
+      const json: any = await resp.json().catch(() => ({}));
+      const parsed = Number(json?.tether?.inr);
+      if (isValidInrRate(parsed)) {
+        const result: LiveUsdtInrRateResult = {
+          rate: Number(parsed.toFixed(2)),
+          source: 'Live Market Rate (CoinGecko)',
+          fetchedAt: new Date().toISOString(),
+          isLive: true,
+        };
+        cachedLiveUsdtInr = { data: result, expiresAt: now + 3 * 60 * 1000 };
+        return result;
+      }
+    }
+  } catch {
+    // Fallback to FX API
+  }
+
+  // 4. Quaternary: Open FX API USD -> INR
+  try {
+    const resp = await fetchWithTimeout('https://open.er-api.com/v6/latest/USD', { Accept: 'application/json' }, 4000);
+    if (resp.ok) {
+      const json: any = await resp.json().catch(() => ({}));
+      const parsed = Number(json?.rates?.INR);
+      if (isValidInrRate(parsed)) {
+        const result: LiveUsdtInrRateResult = {
+          rate: Number(parsed.toFixed(2)),
+          source: 'Live FX Rate (USD/INR)',
+          fetchedAt: new Date().toISOString(),
+          isLive: true,
+        };
+        cachedLiveUsdtInr = { data: result, expiresAt: now + 3 * 60 * 1000 };
+        return result;
+      }
+    }
+  } catch {
+    // Use fallback below
+  }
+
+  const safeFallback = isValidInrRate(fallbackRate) ? Number(Number(fallbackRate).toFixed(2)) : 85;
+  return {
+    rate: safeFallback,
+    source: 'Configured Fallback Rate',
+    fetchedAt: new Date().toISOString(),
+    isLive: false,
+  };
+}
+
 export function resolveCryptoProviderCredentials(): CryptoProviderCredentials {
   const explicitProvider = (process.env.CRYPTO_PROVIDER || '').toLowerCase().trim();
 

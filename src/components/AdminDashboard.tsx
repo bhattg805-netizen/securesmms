@@ -629,7 +629,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
 
     cryptoStatus: 'enabled',
     cryptoTitle: 'Crypto Payment',
-    cryptoMinDepositInr: '100',
+    cryptoRateMode: 'live',
+    cryptoMinDepositUsdt: '1',
     cryptoInrPerUsdt: '85',
     cryptoSupportedNetworks: 'TRC20,BEP20',
     cryptoInstructions: 'Send the exact USDT amount on the selected blockchain network before the invoice expires. Your YouthSMM wallet credits automatically after blockchain confirmation.',

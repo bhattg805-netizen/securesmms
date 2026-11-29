@@ -163,8 +163,9 @@ export const AddFundsSection: React.FC<AddFundsSectionProps> = ({
             : [data.transaction, ...prev]
         );
         if (data.transaction.status === 'completed') {
+          const usdtPaid = Number(data.transaction.cryptoAmount ?? data.transaction.usdAmount).toFixed(2);
           setCryptoSuccess(
-            `Crypto Payment Confirmed! ₹${Number(data.transaction.fiatAmount).toFixed(2)} credited to your YouthSMM wallet.`
+            `Crypto Payment Confirmed! ${usdtPaid} USDT verified and credited to your YouthSMM wallet.`
           );
           onRefreshProfile();
           fetchPayments();
@@ -196,10 +197,10 @@ export const AddFundsSection: React.FC<AddFundsSectionProps> = ({
   const handleCreateCryptoInvoice = async () => {
     setCryptoError('');
     setCryptoSuccess('');
-    const amt = parseFloat(cryptoAmount);
-    const minInr = cryptoConfig?.minDepositInr || 100;
-    if (isNaN(amt) || amt < minInr) {
-      setCryptoError(`Minimum Crypto deposit amount is ₹${minInr}.`);
+    const amtUsdt = parseFloat(cryptoAmount);
+    const minUsdt = cryptoConfig?.minDepositUsdt || 1;
+    if (isNaN(amtUsdt) || amtUsdt < minUsdt) {
+      setCryptoError(`Minimum Crypto deposit amount is ${minUsdt} USDT.`);
       return;
     }
 
@@ -212,7 +213,7 @@ export const AddFundsSection: React.FC<AddFundsSectionProps> = ({
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          amount: amt,
+          usdtAmount: amtUsdt,
           network: selectedCryptoNetwork,
         }),
       });
@@ -466,37 +467,35 @@ export const AddFundsSection: React.FC<AddFundsSectionProps> = ({
               <div className="space-y-5">
                 <div className="space-y-2">
                   <label className={`block text-xs font-black uppercase tracking-wider ${isDarkMode ? 'text-gray-300' : 'text-gray-700'}`}>
-                    Deposit Amount in INR (Minimum ₹{cryptoConfig?.minDepositInr || 100})
+                    Deposit Amount in USDT (Minimum {cryptoConfig?.minDepositUsdt || 1} USDT)
                   </label>
                   <div className="relative">
-                    <span className="absolute left-4 top-1/2 -translate-y-1/2 font-mono font-black text-gray-400 text-2xl pointer-events-none">₹</span>
+                    <span className="absolute left-4 top-1/2 -translate-y-1/2 font-mono font-black text-emerald-400 text-xl pointer-events-none">$</span>
                     <input
                       type="number"
-                      min={cryptoConfig?.minDepositInr || 100}
+                      min={cryptoConfig?.minDepositUsdt || 1}
                       step="any"
-                      placeholder={`Enter INR amount (e.g. ${cryptoConfig?.minDepositInr || 500})`}
+                      placeholder={`Enter USDT amount (e.g. ${Math.max(10, cryptoConfig?.minDepositUsdt || 1)})`}
                       value={cryptoAmount}
                       onChange={(e) => {
                         setCryptoAmount(e.target.value);
                         setCryptoError('');
                       }}
-                      className={`w-full pl-11 pr-32 py-4 rounded-2xl font-mono font-black text-2xl focus:outline-none transition-all box-border ${
+                      className={`w-full pl-10 pr-24 py-4 rounded-2xl font-mono font-black text-2xl focus:outline-none transition-all box-border ${
                         isDarkMode
                           ? 'bg-[#141414] border border-[#2A2A2A] focus:border-emerald-500 text-white placeholder-gray-600'
                           : 'bg-gray-50 border border-gray-300 focus:border-emerald-500 text-gray-900 placeholder-gray-400 shadow-xs'
                       }`}
                     />
-                    {cryptoAmount && !isNaN(parseFloat(cryptoAmount)) && parseFloat(cryptoAmount) > 0 && (
-                      <span className="absolute right-4 top-1/2 -translate-y-1/2 font-mono text-xs font-bold text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-lg border border-emerald-500/20">
-                        ≈ {(parseFloat(cryptoAmount) / (cryptoConfig?.inrPerUsdt || 85)).toFixed(2)} USDT
-                      </span>
-                    )}
+                    <span className="absolute right-4 top-1/2 -translate-y-1/2 font-mono text-xs font-black text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-lg border border-emerald-500/20">
+                      USDT
+                    </span>
                   </div>
                 </div>
 
-                {/* Quick Amount Shortcuts */}
+                {/* Quick USDT Amount Shortcuts */}
                 <div className="flex flex-wrap gap-2">
-                  {[100, 500, 1000, 2500, 5000].map((q) => (
+                  {[5, 10, 25, 50, 100].map((q) => (
                     <button
                       key={q}
                       type="button"
@@ -512,7 +511,7 @@ export const AddFundsSection: React.FC<AddFundsSectionProps> = ({
                           : 'bg-gray-50 border border-gray-200 text-gray-700 hover:border-emerald-500'
                       }`}
                     >
-                      +₹{q}
+                      +{q} USDT
                     </button>
                   ))}
                 </div>
@@ -520,7 +519,7 @@ export const AddFundsSection: React.FC<AddFundsSectionProps> = ({
                 {/* Network Selection */}
                 <div className="space-y-2">
                   <label className={`block text-xs font-black uppercase tracking-wider ${isDarkMode ? 'text-gray-300' : 'text-gray-700'}`}>
-                    Select Cryptocurrency & Network
+                    Select USDT Network
                   </label>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     {(cryptoConfig?.networks || [
@@ -541,7 +540,7 @@ export const AddFundsSection: React.FC<AddFundsSectionProps> = ({
                       >
                         <div>
                           <div className="text-xs font-black">{net.label}</div>
-                          <div className="text-[10px] opacity-75 font-mono">1 USDT ≈ ₹{(cryptoConfig?.inrPerUsdt || 85).toFixed(2)}</div>
+                          <div className="text-[10px] opacity-75 font-mono">Tether (USDT)</div>
                         </div>
                         <span className={`px-2 py-0.5 rounded-md text-[10px] font-black font-mono ${
                           selectedCryptoNetwork === net.id ? 'bg-emerald-500 text-white' : 'bg-white/10 text-gray-400'
@@ -563,7 +562,7 @@ export const AddFundsSection: React.FC<AddFundsSectionProps> = ({
                 <button
                   type="button"
                   onClick={handleCreateCryptoInvoice}
-                  disabled={creatingCryptoInvoice || !cryptoAmount || parseFloat(cryptoAmount) < (cryptoConfig?.minDepositInr || 100)}
+                  disabled={creatingCryptoInvoice || !cryptoAmount || parseFloat(cryptoAmount) < (cryptoConfig?.minDepositUsdt || 1)}
                   className="w-full py-4 px-5 rounded-2xl font-black text-sm uppercase tracking-wider text-white shadow-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center justify-center space-x-2 cursor-pointer"
                 >
                   {creatingCryptoInvoice ? (
@@ -574,7 +573,7 @@ export const AddFundsSection: React.FC<AddFundsSectionProps> = ({
                   ) : (
                     <>
                       <Coins className="w-5 h-5 shrink-0" />
-                      <span>Generate Crypto Invoice</span>
+                      <span>Generate USDT Invoice {cryptoAmount && parseFloat(cryptoAmount) >= (cryptoConfig?.minDepositUsdt || 1) ? `(${parseFloat(cryptoAmount).toFixed(2)} USDT)` : ''}</span>
                       <ArrowRight className="w-4 h-4 shrink-0" />
                     </>
                   )}
@@ -657,7 +656,7 @@ export const AddFundsSection: React.FC<AddFundsSectionProps> = ({
                     }`}>
                       <div className="flex items-center justify-between flex-wrap gap-2">
                         <div>
-                          <div className="text-[10px] uppercase font-bold text-gray-400">Send Exact Crypto Amount</div>
+                          <div className="text-[10px] uppercase font-bold text-gray-400">Send Exact USDT Amount</div>
                           <div className="text-xl font-black font-mono text-emerald-400 flex items-center space-x-2 mt-0.5">
                             <span>{activeCryptoInvoice.cryptoAmount ?? activeCryptoInvoice.usdAmount} {activeCryptoInvoice.cryptoCurrency}</span>
                             <button
@@ -671,8 +670,8 @@ export const AddFundsSection: React.FC<AddFundsSectionProps> = ({
                         </div>
 
                         <div className="text-right">
-                          <div className="text-[10px] uppercase font-bold text-gray-400">Wallet Credit</div>
-                          <div className="text-base font-black font-mono">₹{Number(activeCryptoInvoice.fiatAmount).toFixed(2)}</div>
+                          <div className="text-[10px] uppercase font-bold text-gray-400">Invoice Value</div>
+                          <div className="text-base font-black font-mono">${Number(activeCryptoInvoice.usdAmount).toFixed(2)} USDT</div>
                         </div>
                       </div>
 
@@ -1121,7 +1120,7 @@ export const AddFundsSection: React.FC<AddFundsSectionProps> = ({
                         {tx.txHash ? `Tx: ${tx.txHash}` : tx.payAddress || '-'}
                       </td>
                       <td className="px-4 py-3.5 text-right font-mono font-black text-emerald-400">
-                        +{formatAmount(tx.fiatAmount)}
+                        +{Number(tx.cryptoAmount ?? tx.usdAmount).toFixed(2)} {tx.cryptoCurrency}
                       </td>
                       <td className="px-4 py-3.5 text-center">
                         <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase inline-flex items-center space-x-1 ${

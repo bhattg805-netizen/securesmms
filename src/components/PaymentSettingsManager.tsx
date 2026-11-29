@@ -1422,18 +1422,31 @@ export const PaymentSettingsManager: React.FC<PaymentSettingsManagerProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-bold uppercase text-gray-400 mb-1.5">Minimum Deposit (INR ₹)</label>
+                  <label className="block text-[10px] font-bold uppercase text-gray-400 mb-1.5">Minimum Deposit (USDT)</label>
                   <input
                     type="number"
-                    min="10"
-                    value={panelSettings.cryptoMinDepositInr || '100'}
-                    onChange={e => setPanelSettings({ ...panelSettings, cryptoMinDepositInr: e.target.value })}
+                    min="1"
+                    step="0.5"
+                    value={panelSettings.cryptoMinDepositUsdt || '1'}
+                    onChange={e => setPanelSettings({ ...panelSettings, cryptoMinDepositUsdt: e.target.value })}
                     className={`w-full px-3.5 py-2.5 rounded-xl border font-mono text-xs font-semibold focus:outline-none ${inputBg}`}
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-bold uppercase text-gray-400 mb-1.5">INR per 1 USDT Rate</label>
+                  <label className="block text-[10px] font-bold uppercase text-gray-400 mb-1.5">Conversion Rate Mode</label>
+                  <select
+                    value={panelSettings.cryptoRateMode || 'live'}
+                    onChange={e => setPanelSettings({ ...panelSettings, cryptoRateMode: e.target.value })}
+                    className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-semibold focus:outline-none ${inputBg}`}
+                  >
+                    <option value="live">Google Live USDT → INR (Automatic)</option>
+                    <option value="manual">Fixed Manual Rate (Fallback Only)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-gray-400 mb-1.5">Fallback Rate (INR per 1 USDT)</label>
                   <input
                     type="number"
                     step="0.1"
@@ -1528,6 +1541,16 @@ export const PaymentSettingsManager: React.FC<PaymentSettingsManagerProps> = ({
               </p>
 
               <div className="space-y-2">
+                <div className={`p-3 rounded-xl border flex items-center justify-between ${innerBoxBg}`}>
+                  <span className="text-gray-400 font-semibold">Live USDT → INR Rate</span>
+                  <div className="text-right">
+                    <div className="font-mono font-black text-emerald-400">
+                      1 USDT = ₹{cryptoAdminStatus?.liveUsdtInrRate ? Number(cryptoAdminStatus.liveUsdtInrRate).toFixed(2) : '...'}
+                    </div>
+                    <div className="text-[10px] text-gray-400">{cryptoAdminStatus?.liveRateSource || 'Loading live rate...'}</div>
+                  </div>
+                </div>
+
                 <div className={`p-3 rounded-xl border flex items-center justify-between ${innerBoxBg}`}>
                   <span className="text-gray-400 font-semibold">Active Provider</span>
                   <span className="font-mono font-black text-emerald-400 uppercase">

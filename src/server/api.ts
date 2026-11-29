@@ -33,6 +33,7 @@ import {
   fetchCryptoPaymentStatus,
   verifyCryptoWebhook,
   normalizeNetworkName,
+  fetchLiveUsdtToInrRate,
 } from './cryptoPayment';
 import { sendOtpSms } from './smsService';
 import { requireAuth, requireAdmin, AuthRequest } from '../middleware/auth';
@@ -4878,18 +4879,34 @@ function getPublicCryptoWebhookUrl(req: any, settingsMap?: Record<string, string
   return `${proto}://${rawHost}/api/webhooks/crypto`;
 }
 
-function getCryptoConversionSettings(settingsMap: Record<string, string>) {
+async function getCryptoConversionSettings(settingsMap: Record<string, string>, forceRefreshRate = false) {
   const enabled = settingsMap['cryptoStatus'] !== 'disabled';
   const title = settingsMap['cryptoTitle'] || 'Crypto Payment';
-  const minDepositInr = Math.max(10, parseFloat(settingsMap['cryptoMinDepositInr'] || process.env.CRYPTO_MIN_DEPOSIT_INR || '100') || 100);
+  const minDepositUsdt = Math.max(1, parseFloat(settingsMap['cryptoMinDepositUsdt'] || process.env.CRYPTO_MIN_DEPOSIT_USDT || '1') || 1);
+  const rateMode = (settingsMap['cryptoRateMode'] || 'live').toLowerCase().trim();
   const explicitInrPerUsdt = parseFloat(settingsMap['cryptoInrPerUsdt'] || process.env.CRYPTO_INR_PER_USDT || '0');
   const inrToUsd = parseFloat(settingsMap['inrToUsdRate'] || '0.012');
-  const inrPerUsdt =
+  const fallbackRate =
     explicitInrPerUsdt > 1
       ? explicitInrPerUsdt
       : inrToUsd > 0
       ? Number((1 / inrToUsd).toFixed(2))
       : 85;
+
+  let inrPerUsdt = fallbackRate;
+  let liveRateSource = 'Manual Configured Rate';
+  let liveRateUpdatedAt = new Date().toISOString();
+  let autoLiveRate = false;
+
+  if (rateMode !== 'manual') {
+    const live = await fetchLiveUsdtToInrRate(fallbackRate, forceRefreshRate);
+    inrPerUsdt = live.rate;
+    liveRateSource = live.source;
+    liveRateUpdatedAt = live.fetchedAt;
+    autoLiveRate = live.isLive;
+  }
+
+  const minDepositInr = Number((minDepositUsdt * inrPerUsdt).toFixed(2));
   const rawSupported = (settingsMap['cryptoSupportedNetworks'] || 'TRC20,BEP20')
     .split(',')
     .map((s) => normalizeNetworkName(s))
@@ -4903,6 +4920,11 @@ function getCryptoConversionSettings(settingsMap: Record<string, string>) {
   return {
     enabled,
     title,
+    rateMode,
+    autoLiveRate,
+    liveRateSource,
+    liveRateUpdatedAt,
+    minDepositUsdt,
     minDepositInr,
     inrPerUsdt,
     networks: networks.length > 0 ? networks : SUPPORTED_CRYPTO_NETWORKS.slice(0, 2),
@@ -5014,7 +5036,7 @@ async function creditCryptoTransactionOnce(params: {
     await logActivity(
       txResult.updatedRecord.userId,
       'Crypto Deposit Credited',
-      `Order ${txResult.updatedRecord.orderId} (${txResult.updatedRecord.cryptoCurrency} ${txResult.updatedRecord.network}) confirmed & credited ₹${txResult.updatedRecord.fiatAmount.toFixed(2)}.`,
+      `Order ${txResult.updatedRecord.orderId} (${txResult.updatedRecord.cryptoAmount ?? txResult.updatedRecord.usdAmount} ${txResult.updatedRecord.cryptoCurrency} ${txResult.updatedRecord.network}) confirmed & credited.`,
       '0.0.0.0'
     );
   }
@@ -5027,14 +5049,18 @@ router.get('/user/crypto/config', requireAuth, async (req: AuthRequest, res) => 
   try {
     const settingsMap = await getSettingsMap();
     const creds = resolveCryptoProviderCredentials();
-    const cfg = getCryptoConversionSettings(settingsMap);
+    const cfg = await getCryptoConversionSettings(settingsMap);
     res.json({
       enabled: cfg.enabled,
       configured: creds.configured,
       provider: creds.provider,
       title: cfg.title,
+      minDepositUsdt: cfg.minDepositUsdt,
       minDepositInr: cfg.minDepositInr,
       inrPerUsdt: cfg.inrPerUsdt,
+      autoLiveRate: cfg.autoLiveRate,
+      liveRateSource: cfg.liveRateSource,
+      liveRateUpdatedAt: cfg.liveRateUpdatedAt,
       networks: cfg.networks,
       instructions: cfg.instructions,
     });
@@ -5044,13 +5070,13 @@ router.get('/user/crypto/config', requireAuth, async (req: AuthRequest, res) => 
   }
 });
 
-// 2. User: Create Official Crypto Payment Invoice
+// 2. User: Create Official Crypto Payment Invoice (USDT-Only Input + Live Google Rate)
 router.post('/user/crypto/create-invoice', requireAuth, async (req: AuthRequest, res) => {
   try {
     if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
 
     const settingsMap = await getSettingsMap();
-    const cfg = getCryptoConversionSettings(settingsMap);
+    const cfg = await getCryptoConversionSettings(settingsMap);
     if (!cfg.enabled) {
       return res.status(403).json({ error: 'Crypto Payment gateway is currently disabled by administrator.' });
     }
@@ -5063,12 +5089,12 @@ router.post('/user/crypto/create-invoice', requireAuth, async (req: AuthRequest,
       });
     }
 
-    const rawAmount = parseFloat(req.body?.amount);
+    const rawUsdt = parseFloat(req.body?.usdtAmount ?? req.body?.amount);
     const requestedNetwork = normalizeNetworkName(req.body?.network || 'TRC20');
 
-    if (isNaN(rawAmount) || rawAmount < cfg.minDepositInr || rawAmount > 1000000) {
+    if (isNaN(rawUsdt) || rawUsdt < cfg.minDepositUsdt || rawUsdt > 50000) {
       return res.status(400).json({
-        error: `Deposit amount must be between ₹${cfg.minDepositInr} and ₹10,00,000.`,
+        error: `Deposit amount must be between ${cfg.minDepositUsdt} USDT and 50,000 USDT.`,
       });
     }
 
@@ -5077,10 +5103,10 @@ router.post('/user/crypto/create-invoice', requireAuth, async (req: AuthRequest,
       return res.status(400).json({ error: `Unsupported or disabled network: ${requestedNetwork}` });
     }
 
-    const fiatAmount = Number(rawAmount.toFixed(2));
-    const usdAmount = Number((fiatAmount / cfg.inrPerUsdt).toFixed(2));
+    const usdAmount = Number(rawUsdt.toFixed(2));
+    const fiatAmount = Number((usdAmount * cfg.inrPerUsdt).toFixed(2));
     if (usdAmount < 0.5) {
-      return res.status(400).json({ error: 'Converted USD amount is too small for crypto processing.' });
+      return res.status(400).json({ error: 'Minimum USDT deposit amount is 0.50 USDT.' });
     }
 
     const orderId = `CRYP-${req.user.id}-${Date.now()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
@@ -5091,7 +5117,7 @@ router.post('/user/crypto/create-invoice', requireAuth, async (req: AuthRequest,
       usdAmount,
       network: requestedNetwork,
       webhookUrl,
-      description: `YouthSMM Deposit ${orderId} (₹${fiatAmount})`,
+      description: `YouthSMM Deposit ${orderId} (${usdAmount} USDT)`,
     });
 
     const [created] = await db
@@ -5104,7 +5130,7 @@ router.post('/user/crypto/create-invoice', requireAuth, async (req: AuthRequest,
         fiatAmount,
         fiatCurrency: 'INR',
         usdAmount,
-        cryptoAmount: invoice.cryptoAmount,
+        cryptoAmount: invoice.cryptoAmount ?? usdAmount,
         cryptoCurrency: invoice.cryptoCurrency,
         network: invoice.network,
         payAddress: invoice.payAddress,
@@ -5119,7 +5145,7 @@ router.post('/user/crypto/create-invoice', requireAuth, async (req: AuthRequest,
     await logActivity(
       req.user.id,
       'Crypto Invoice Created',
-      `Created ${invoice.provider.toUpperCase()} invoice ${orderId} for ₹${fiatAmount} (${invoice.cryptoAmount || usdAmount} USDT on ${invoice.network}).`,
+      `Created ${invoice.provider.toUpperCase()} invoice ${orderId} for ${invoice.cryptoAmount || usdAmount} USDT on ${invoice.network}.`,
       req.ip
     );
 
@@ -5352,11 +5378,13 @@ router.post(['/webhooks/crypto', '/crypto/webhook'], async (req: any, res) => {
   }
 });
 
-// 6. Admin: Safe Masked Crypto Gateway Readiness & Webhook Info (Never Returns Secrets)
+// 6. Admin: Safe Masked Crypto Gateway Readiness, Live Google Rate & Webhook Info
 router.get('/admin/crypto/status', requireAdmin, async (req: AuthRequest, res) => {
   try {
     const settingsMap = await getSettingsMap();
     const creds = resolveCryptoProviderCredentials();
+    const forceRefresh = req.query.refresh === '1';
+    const cfg = await getCryptoConversionSettings(settingsMap, forceRefresh);
     res.json({
       provider: creds.provider,
       configured: creds.configured,
@@ -5364,6 +5392,10 @@ router.get('/admin/crypto/status', requireAdmin, async (req: AuthRequest, res) =
       merchantIdConfigured: creds.merchantIdConfigured,
       webhookSecretConfigured: creds.webhookSecretConfigured,
       webhookUrl: getPublicCryptoWebhookUrl(req, settingsMap),
+      rateMode: cfg.rateMode,
+      liveUsdtInrRate: cfg.inrPerUsdt,
+      liveRateSource: cfg.liveRateSource,
+      liveRateUpdatedAt: cfg.liveRateUpdatedAt,
       supportedNetworks: SUPPORTED_CRYPTO_NETWORKS,
     });
   } catch (error) {

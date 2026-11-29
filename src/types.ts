@@ -210,8 +210,12 @@ export interface CryptoGatewayConfig {
   configured: boolean;
   provider: string;
   title: string;
+  minDepositUsdt: number;
   minDepositInr: number;
   inrPerUsdt: number;
+  autoLiveRate?: boolean;
+  liveRateSource?: string;
+  liveRateUpdatedAt?: string;
   networks: CryptoNetworkOption[];
   instructions: string;
 }
@@ -249,6 +253,10 @@ export interface AdminCryptoStatus {
   merchantIdConfigured: boolean;
   webhookSecretConfigured: boolean;
   webhookUrl: string;
+  rateMode?: string;
+  liveUsdtInrRate?: number;
+  liveRateSource?: string;
+  liveRateUpdatedAt?: string;
   supportedNetworks: CryptoNetworkOption[];
 }
 
