@@ -4893,13 +4893,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
 
               {/* Manage Categories */}
               <div className="glass-card p-4 sm:p-6 rounded-2xl border border-white/5 shadow-2xl space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-md font-bold text-white flex items-center space-x-2">
-                    <Palette className="w-4 h-4 text-purple-400" />
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-md font-bold text-white flex items-center space-x-2 min-w-0">
+                    <Palette className="w-4 h-4 text-purple-400 flex-shrink-0" />
                     <span>Manage Categories</span>
                   </h3>
                   {categories.length > 0 && (
-                    <span className="text-[10px] bg-white/5 text-gray-400 px-2 py-0.5 rounded-full font-mono">
+                    <span className="text-[10px] bg-white/5 text-gray-400 px-2 py-0.5 rounded-full font-mono flex-shrink-0">
                       {categorySearchQuery ? `${filteredCategories.length} of ${categories.length}` : `${categories.length} total`}
                     </span>
                   )}
@@ -5002,7 +5002,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                     </button>
                   </div>
                 ) : (
-                  <div ref={categoriesContainerRef} className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                  <div ref={categoriesContainerRef} className="space-y-2 max-h-80 overflow-y-auto pr-1">
                     {filteredCategories.map((cat, catIdx) => {
                       const serviceCount = services.filter((s) => s.categoryId === cat.id).length;
                       const isSelected = selectedCategoryIds.includes(cat.id);
@@ -5029,7 +5029,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                               setSelectedCategoryIds((prev) => [...prev, cat.id]);
                             }
                           }}
-                          className={`flex items-center justify-between p-2 sm:p-2.5 rounded-xl bg-[#0b101f] border transition-all text-xs cursor-pointer select-none ${
+                          className={`flex flex-col gap-2 p-2.5 sm:p-3 rounded-xl bg-[#0b101f] border transition-all text-xs cursor-pointer select-none ${
                             isDraggingThis
                               ? 'opacity-60 ring-2 ring-purple-500/80 bg-purple-500/15 scale-[0.99] shadow-lg'
                               : isSelected
@@ -5037,12 +5037,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                               : 'border-white/5 hover:border-white/10'
                           } ${dropIndicatorClass}`}
                         >
-                          <div className="flex items-center space-x-2 flex-1 min-w-0 mr-1.5">
+                          <div className="flex items-start space-x-2 min-w-0">
                             <button
                               type="button"
                               onPointerDown={(e) => startCategoryDrag(cat.id, e)}
                               onClick={(e) => e.stopPropagation()}
-                              className="p-1 -ml-0.5 rounded-lg text-gray-500 hover:text-purple-300 hover:bg-purple-500/15 touch-none select-none cursor-grab active:cursor-grabbing flex-shrink-0"
+                              className="p-1 -ml-0.5 mt-0.5 rounded-lg text-gray-500 hover:text-purple-300 hover:bg-purple-500/15 touch-none select-none cursor-grab active:cursor-grabbing flex-shrink-0"
                               title="Hold and drag to reorder category"
                               aria-label={`Drag ${cat.name} to reorder`}
                             >
@@ -5052,51 +5052,57 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                               type="checkbox"
                               checked={isSelected}
                               readOnly
-                              className="w-4 h-4 rounded border-gray-600 bg-black/40 text-purple-500 focus:ring-0 focus:ring-offset-0 cursor-pointer flex-shrink-0"
+                              className="mt-1 w-4 h-4 rounded border-gray-600 bg-black/40 text-purple-500 focus:ring-0 focus:ring-offset-0 cursor-pointer flex-shrink-0"
                             />
-                            <div className="flex-shrink-0 flex items-center justify-center w-6 h-6 rounded-lg bg-white/5 border border-white/5 text-gray-400">
+                            <div className="flex-shrink-0 flex items-center justify-center w-6 h-6 mt-0.5 rounded-lg bg-white/5 border border-white/5 text-gray-400">
                               {getCategoryIcon(cat.icon, cat.name, 'w-3.5 h-3.5')}
                             </div>
-                            <div className="flex flex-col truncate">
-                              <span className="font-bold text-gray-200 truncate">{cat.name}</span>
-                              <span className="text-[10px] text-gray-400 font-mono mt-0.5">{serviceCount} {serviceCount === 1 ? 'service' : 'services'}</span>
+                            <div className="flex-1 min-w-0">
+                              <span className="font-bold text-gray-200 leading-snug break-words whitespace-normal block">
+                                {cat.name}
+                              </span>
                             </div>
                           </div>
-                          {categoryIdToDelete === cat.id ? (
-                            <div
-                              onClick={(e) => e.stopPropagation()}
-                              className="flex items-center space-x-1.5 bg-red-500/10 p-1.5 rounded-lg border border-red-500/20 animate-pulse flex-shrink-0"
-                            >
-                              <span className="text-[9px] text-red-300 font-bold px-1">Delete?</span>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleDeleteCategory(cat.id);
-                                }}
-                                className="px-2 py-0.5 text-[9px] bg-red-600 hover:bg-red-500 text-white rounded font-bold transition-all"
+
+                          <div className="flex items-center justify-between gap-2 pl-7 pt-1.5 border-t border-white/5">
+                            <span className="text-[10px] text-gray-400 font-mono">
+                              {serviceCount} {serviceCount === 1 ? 'service' : 'services'}
+                            </span>
+
+                            {categoryIdToDelete === cat.id ? (
+                              <div
+                                onClick={(e) => e.stopPropagation()}
+                                className="flex items-center space-x-1.5 bg-red-500/10 p-1 rounded-lg border border-red-500/20 animate-pulse flex-shrink-0"
                               >
-                                Yes
-                              </button>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setCategoryIdToDelete(null);
-                                }}
-                                className="px-2 py-0.5 text-[9px] bg-gray-600 hover:bg-gray-500 text-white rounded font-bold transition-all"
-                              >
-                                No
-                              </button>
-                            </div>
-                          ) : (
-                            <div className="flex items-center space-x-1 flex-shrink-0" onClick={(e) => e.stopPropagation()}>
-                              <div className="flex flex-col gap-0.5 mr-0.5">
+                                <span className="text-[9px] text-red-300 font-bold px-1">Delete?</span>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleDeleteCategory(cat.id);
+                                  }}
+                                  className="px-2 py-0.5 text-[9px] bg-red-600 hover:bg-red-500 text-white rounded font-bold transition-all"
+                                >
+                                  Yes
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setCategoryIdToDelete(null);
+                                  }}
+                                  className="px-2 py-0.5 text-[9px] bg-gray-600 hover:bg-gray-500 text-white rounded font-bold transition-all"
+                                >
+                                  No
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="flex items-center space-x-1 flex-shrink-0" onClick={(e) => e.stopPropagation()}>
                                 <button
                                   type="button"
                                   disabled={isFirstCat}
                                   onClick={() => handleMoveCategory(cat.id, 'up')}
-                                  className={`p-0.5 rounded bg-white/5 border border-white/10 transition-all ${
+                                  className={`p-1 rounded bg-white/5 border border-white/10 transition-all ${
                                     isFirstCat
                                       ? 'text-gray-600 opacity-35 cursor-not-allowed'
                                       : 'text-gray-300 hover:bg-purple-500/20 hover:text-purple-300 hover:border-purple-500/30 cursor-pointer'
@@ -5110,7 +5116,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                                   type="button"
                                   disabled={isLastCat}
                                   onClick={() => handleMoveCategory(cat.id, 'down')}
-                                  className={`p-0.5 rounded bg-white/5 border border-white/10 transition-all ${
+                                  className={`p-1 rounded bg-white/5 border border-white/10 transition-all ${
                                     isLastCat
                                       ? 'text-gray-600 opacity-35 cursor-not-allowed'
                                       : 'text-gray-300 hover:bg-purple-500/20 hover:text-purple-300 hover:border-purple-500/30 cursor-pointer'
@@ -5120,31 +5126,31 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                                 >
                                   <ArrowDown className="w-3 h-3" />
                                 </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingCategory(cat);
+                                    setEditingCategoryName(cat.name);
+                                    setEditingCategoryIcon(cat.icon || '');
+                                  }}
+                                  className="px-2.5 py-1 bg-white/5 hover:bg-white/10 text-gray-300 rounded-lg text-[10px] font-bold transition-all border border-white/5 cursor-pointer"
+                                  title="Edit category"
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setCategoryIdToDelete(cat.id);
+                                  }}
+                                  className="px-2.5 py-1 bg-red-500/10 hover:bg-red-500/20 text-red-400 hover:text-red-300 rounded-lg text-[10px] font-bold transition-all border border-red-500/10 cursor-pointer"
+                                  title="Delete category and all its services"
+                                >
+                                  Delete
+                                </button>
                               </div>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingCategory(cat);
-                                  setEditingCategoryName(cat.name);
-                                  setEditingCategoryIcon(cat.icon || '');
-                                }}
-                                className="px-2 py-1 bg-white/5 hover:bg-white/10 text-gray-300 rounded-lg text-[10px] font-bold transition-all border border-white/5 cursor-pointer"
-                                title="Edit category"
-                              >
-                                Edit
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setCategoryIdToDelete(cat.id);
-                                }}
-                                className="px-2 py-1 bg-red-500/10 hover:bg-red-500/20 text-red-400 hover:text-red-300 rounded-lg text-[10px] font-bold transition-all border border-red-500/10 cursor-pointer"
-                                title="Delete category and all its services"
-                              >
-                                Delete
-                              </button>
-                            </div>
-                          )}
+                            )}
+                          </div>
                         </div>
                       );
                     })}
@@ -5649,8 +5655,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                                   </div>
                                 </td>
                                 <td className="px-4 py-4 font-mono text-gray-500">#{srv.id}</td>
-                                <td className="px-6 py-4">
-                                  <div className="font-semibold text-white">{srv.name}</div>
+                                <td className="px-6 py-4 min-w-[240px]">
+                                  <div className="font-semibold text-white leading-snug break-words">{srv.name}</div>
                                   <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
                                     {catObj && (
                                       <span className="text-[10px] px-2 py-0.5 rounded bg-purple-500/10 text-purple-300 border border-purple-500/20 font-medium">
@@ -5946,7 +5952,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                                           {item.category || 'Default'}
                                         </span>
                                       </td>
-                                      <td className="px-4 py-3 font-semibold text-white max-w-[220px] truncate" title={item.name}>
+                                      <td className="px-4 py-3 font-semibold text-white min-w-[220px] max-w-[360px] leading-snug break-words" title={item.name}>
                                         {item.name}
                                       </td>
                                       <td className="px-4 py-3 text-right font-mono text-gray-400">₹{originalRate.toFixed(4)}</td>
@@ -7741,11 +7747,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                                   </td>
                                   <td className="px-4 py-3 text-center font-mono text-gray-500">#{srvIdStr}</td>
                                   <td className="px-4 py-3">
-                                    <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-white/5 text-gray-300 border border-white/10 truncate max-w-[120px] block" title={item.category}>
+                                    <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-white/5 text-gray-300 border border-white/10 inline-block max-w-[200px] whitespace-normal break-words leading-snug" title={item.category}>
                                       {item.category || 'Uncategorized'}
                                     </span>
                                   </td>
-                                  <td className="px-4 py-3 font-semibold text-white max-w-[200px] truncate" title={item.name}>
+                                  <td className="px-4 py-3 font-semibold text-white min-w-[220px] max-w-[360px] leading-snug break-words" title={item.name}>
                                     {item.name}
                                   </td>
                                   <td className="px-4 py-3 text-right font-mono text-gray-400">₹{originalRate.toFixed(4)}</td>
