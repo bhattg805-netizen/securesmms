@@ -18,7 +18,7 @@ import {
   ExternalLink,
   Timer,
 } from 'lucide-react';
-import type { CryptoGatewayConfig, CryptoTransaction } from '../types';
+import type { CryptoGatewayConfig, CryptoTransaction, PaytmGatewayConfig, PaytmTransaction } from '../types';
 
 interface AddFundsSectionProps {
   token: string;
@@ -56,7 +56,7 @@ export const AddFundsSection: React.FC<AddFundsSectionProps> = ({
   const [qrType, setQrType] = useState<'bharatpe' | 'dynamic'>('bharatpe');
 
   // Payment Gateway Method Switcher ('bharatpe' default preserved)
-  const [paymentMethod, setPaymentMethod] = useState<'bharatpe' | 'crypto'>('bharatpe');
+  const [paymentMethod, setPaymentMethod] = useState<'bharatpe' | 'paytm' | 'crypto'>('bharatpe');
 
   // Crypto Merchant Payment Gateway States
   const [cryptoConfig, setCryptoConfig] = useState<CryptoGatewayConfig | null>(null);
@@ -69,6 +69,17 @@ export const AddFundsSection: React.FC<AddFundsSectionProps> = ({
   const [cryptoTransactions, setCryptoTransactions] = useState<CryptoTransaction[]>([]);
   const [pollingCryptoStatus, setPollingCryptoStatus] = useState<boolean>(false);
   const [countdownLabel, setCountdownLabel] = useState<string>('');
+
+  // Paytm Merchant Payment Gateway States
+  const [paytmConfig, setPaytmConfig] = useState<PaytmGatewayConfig | null>(null);
+  const [paytmAmount, setPaytmAmount] = useState<string>('');
+  const [creatingPaytmOrder, setCreatingPaytmOrder] = useState<boolean>(false);
+  const [paytmError, setPaytmError] = useState<string>('');
+  const [paytmSuccess, setPaytmSuccess] = useState<string>('');
+  const [activePaytmOrder, setActivePaytmOrder] = useState<PaytmTransaction | null>(null);
+  const [paytmTransactions, setPaytmTransactions] = useState<PaytmTransaction[]>([]);
+  const [pollingPaytmStatus, setPollingPaytmStatus] = useState<boolean>(false);
+  const [paytmCountdownLabel, setPaytmCountdownLabel] = useState<string>('');
 
   // BharatPe Merchant Details from Backend / Admin Settings
   const bharatpeMerchantName = publicSettings?.bharatpeMerchantName || publicSettings?.allUpiMerchantName || 'PRIYA';
@@ -120,10 +131,53 @@ export const AddFundsSection: React.FC<AddFundsSectionProps> = ({
     }
   };
 
+  const fetchPaytmConfig = async () => {
+    try {
+      const res = await fetch('/api/user/paytm/config', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data: PaytmGatewayConfig = await res.json();
+        setPaytmConfig(data);
+      }
+    } catch (err) {
+      console.error('Error loading Paytm config:', err);
+    }
+  };
+
+  const fetchPaytmTransactions = async () => {
+    try {
+      const res = await fetch('/api/user/paytm/transactions', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data: PaytmTransaction[] = await res.json();
+        setPaytmTransactions(data);
+      }
+    } catch (err) {
+      console.error('Error loading Paytm transactions:', err);
+    }
+  };
+
   useEffect(() => {
     fetchPayments();
     fetchCryptoConfig();
     fetchCryptoTransactions();
+    fetchPaytmConfig();
+    fetchPaytmTransactions();
+
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const returnedOrder = params.get('paytm_order');
+      const returnedErr = params.get('paytm_error');
+      if (returnedOrder) {
+        setPaymentMethod('paytm');
+        checkActivePaytmStatus(returnedOrder, false);
+      } else if (returnedErr) {
+        setPaymentMethod('paytm');
+        setPaytmError('Paytm signature verification failed or order was cancelled.');
+      }
+    } catch {}
   }, [token]);
 
   // Countdown timer for active crypto invoice expiration
@@ -228,6 +282,109 @@ export const AddFundsSection: React.FC<AddFundsSectionProps> = ({
       setCryptoError('Network error generating crypto invoice. Please try again.');
     } finally {
       setCreatingCryptoInvoice(false);
+    }
+  };
+
+  // Countdown timer for active Paytm order expiration
+  useEffect(() => {
+    if (!activePaytmOrder?.expiresAt || !['pending', 'confirming'].includes(activePaytmOrder.status)) {
+      setPaytmCountdownLabel('');
+      return;
+    }
+    const updateTimer = () => {
+      const diffMs = new Date(activePaytmOrder.expiresAt!).getTime() - Date.now();
+      if (diffMs <= 0) {
+        setPaytmCountdownLabel('00:00');
+        return;
+      }
+      const mins = Math.floor(diffMs / 60000);
+      const secs = Math.floor((diffMs % 60000) / 1000);
+      setPaytmCountdownLabel(`${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`);
+    };
+    updateTimer();
+    const timer = setInterval(updateTimer, 1000);
+    return () => clearInterval(timer);
+  }, [activePaytmOrder]);
+
+  const checkActivePaytmStatus = async (orderIdToCheck: string, silent = false) => {
+    if (!orderIdToCheck) return;
+    if (!silent) setPollingPaytmStatus(true);
+    try {
+      const res = await fetch(`/api/user/paytm/status/${encodeURIComponent(orderIdToCheck)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (res.ok && data.transaction) {
+        setActivePaytmOrder(data.transaction);
+        setPaytmTransactions((prev) =>
+          prev.some((t) => t.orderId === data.transaction.orderId)
+            ? prev.map((t) => (t.orderId === data.transaction.orderId ? data.transaction : t))
+            : [data.transaction, ...prev]
+        );
+        if (data.transaction.status === 'completed') {
+          setPaytmSuccess(
+            `Paytm Payment Verified! ₹${Number(data.transaction.amount).toFixed(2)} credited to your YouthSMM wallet.`
+          );
+          onRefreshProfile();
+          fetchPayments();
+          fetchPaytmTransactions();
+        } else if (data.transaction.status === 'failed') {
+          setPaytmError(data.transaction.respMsg || 'Paytm payment failed or declined.');
+        }
+      }
+    } catch (err) {
+      if (!silent) setPaytmError('Unable to check Paytm payment status right now. Please try again.');
+    } finally {
+      if (!silent) setPollingPaytmStatus(false);
+    }
+  };
+
+  // Automatic status polling while Paytm order is Pending or Confirming
+  useEffect(() => {
+    if (
+      paymentMethod !== 'paytm' ||
+      !activePaytmOrder ||
+      !['pending', 'confirming'].includes(activePaytmOrder.status)
+    ) {
+      return;
+    }
+    const poll = setInterval(() => {
+      checkActivePaytmStatus(activePaytmOrder.orderId, true);
+    }, 6000);
+    return () => clearInterval(poll);
+  }, [paymentMethod, activePaytmOrder?.orderId, activePaytmOrder?.status]);
+
+  const handleCreatePaytmOrder = async () => {
+    setPaytmError('');
+    setPaytmSuccess('');
+    const amt = parseFloat(paytmAmount);
+    const minInr = paytmConfig?.minDepositInr || 10;
+    if (isNaN(amt) || amt < minInr) {
+      setPaytmError(`Minimum Paytm deposit amount is ₹${minInr}.`);
+      return;
+    }
+
+    setCreatingPaytmOrder(true);
+    try {
+      const res = await fetch('/api/user/paytm/create-order', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ amount: amt }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success || !data.transaction) {
+        setPaytmError(data.error || 'Could not initiate Paytm payment order.');
+      } else {
+        setActivePaytmOrder(data.transaction);
+        fetchPaytmTransactions();
+      }
+    } catch (err) {
+      setPaytmError('Network error initiating Paytm payment order. Please try again.');
+    } finally {
+      setCreatingPaytmOrder(false);
     }
   };
 
@@ -421,6 +578,21 @@ export const AddFundsSection: React.FC<AddFundsSectionProps> = ({
 
             <button
               type="button"
+              onClick={() => setPaymentMethod('paytm')}
+              className={`px-3.5 py-2 rounded-xl text-xs font-black uppercase tracking-wider flex items-center space-x-1.5 border transition-all cursor-pointer ${
+                paymentMethod === 'paytm'
+                  ? 'bg-[#00BAF2]/15 text-[#00BAF2] border-[#00BAF2]/40 shadow-xs'
+                  : isDarkMode
+                  ? 'bg-[#141414] border-[#292929] text-gray-400 hover:text-white'
+                  : 'bg-gray-50 border-gray-200 text-gray-600 hover:text-gray-900'
+              }`}
+            >
+              <Smartphone className="w-3.5 h-3.5" />
+              <span>{paytmConfig?.title || 'Paytm Payment'}</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setPaymentMethod('crypto')}
               className={`px-3.5 py-2 rounded-xl text-xs font-black uppercase tracking-wider flex items-center space-x-1.5 border transition-all cursor-pointer ${
                 paymentMethod === 'crypto'
@@ -440,6 +612,11 @@ export const AddFundsSection: React.FC<AddFundsSectionProps> = ({
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
               <span>Zero Fee • Instant UTR Credit</span>
             </span>
+          ) : paymentMethod === 'paytm' ? (
+            <span className="text-xs font-bold text-[#00BAF2] bg-[#00BAF2]/10 border border-[#00BAF2]/25 px-3 py-1 rounded-full flex items-center space-x-1.5">
+              <span className="w-2 h-2 rounded-full bg-[#00BAF2] animate-pulse" />
+              <span>Paytm App / UPI / Wallet • Auto Credit</span>
+            </span>
           ) : (
             <span className="text-xs font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-3 py-1 rounded-full flex items-center space-x-1.5">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
@@ -447,6 +624,255 @@ export const AddFundsSection: React.FC<AddFundsSectionProps> = ({
             </span>
           )}
         </div>
+
+        {/* ======================================================================= */}
+        {/* PAYTM MERCHANT PAYMENT GATEWAY FLOW                                     */}
+        {/* ======================================================================= */}
+        {paymentMethod === 'paytm' && (
+          <div className="space-y-6 animate-in fade-in duration-200">
+            {paytmConfig && !paytmConfig.enabled ? (
+              <div className="p-5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-start space-x-2.5">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span className="font-semibold">Paytm Payment is currently disabled by the administrator. Please use BharatPe Instant UPI or Crypto Payment.</span>
+              </div>
+            ) : paytmConfig && !paytmConfig.configured ? (
+              <div className="p-5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-start space-x-2.5">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span className="font-semibold">Paytm Merchant API credentials (PAYTM_MID / PAYTM_MERCHANT_KEY) are not configured on the server yet. Please contact the administrator to enable live Paytm deposits.</span>
+              </div>
+            ) : !activePaytmOrder ? (
+              <div className="space-y-5">
+                <div className="space-y-2">
+                  <label className={`block text-xs font-black uppercase tracking-wider ${isDarkMode ? 'text-gray-300' : 'text-gray-700'}`}>
+                    Deposit Amount in INR (Minimum ₹{paytmConfig?.minDepositInr || 10})
+                  </label>
+                  <div className="relative">
+                    <span className="absolute left-4 top-1/2 -translate-y-1/2 font-mono font-black text-[#00BAF2] text-2xl pointer-events-none">₹</span>
+                    <input
+                      type="number"
+                      min={paytmConfig?.minDepositInr || 10}
+                      step="any"
+                      placeholder={`Enter INR amount (e.g. ${Math.max(100, paytmConfig?.minDepositInr || 10)})`}
+                      value={paytmAmount}
+                      onChange={(e) => {
+                        setPaytmAmount(e.target.value);
+                        setPaytmError('');
+                      }}
+                      className={`w-full pl-11 pr-20 py-4 rounded-2xl font-mono font-black text-2xl focus:outline-none transition-all box-border ${
+                        isDarkMode
+                          ? 'bg-[#141414] border border-[#2A2A2A] focus:border-[#00BAF2] text-white placeholder-gray-600'
+                          : 'bg-gray-50 border border-gray-300 focus:border-[#00BAF2] text-gray-900 placeholder-gray-400 shadow-xs'
+                      }`}
+                    />
+                    <span className="absolute right-4 top-1/2 -translate-y-1/2 font-mono text-xs font-black text-[#00BAF2] bg-[#00BAF2]/10 px-2.5 py-1 rounded-lg border border-[#00BAF2]/25">
+                      INR
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  {[50, 100, 200, 500, 1000, 2000].map((q) => (
+                    <button
+                      key={q}
+                      type="button"
+                      onClick={() => {
+                        setPaytmAmount(String(q));
+                        setPaytmError('');
+                      }}
+                      className={`px-4 py-2 rounded-xl text-xs font-bold font-mono transition-all cursor-pointer ${
+                        paytmAmount === String(q)
+                          ? 'bg-[#002E6E] text-white ring-2 ring-[#00BAF2]/50 shadow-md'
+                          : isDarkMode
+                          ? 'bg-[#141414] border border-[#262626] text-gray-300 hover:border-[#00BAF2]'
+                          : 'bg-gray-50 border border-gray-200 text-gray-700 hover:border-[#00BAF2]'
+                      }`}
+                    >
+                      +₹{q}
+                    </button>
+                  ))}
+                </div>
+
+                {paytmError && (
+                  <div className="p-4 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-400 text-xs flex items-start space-x-2.5">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span className="font-semibold">{paytmError}</span>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={handleCreatePaytmOrder}
+                  disabled={creatingPaytmOrder || !paytmAmount || parseFloat(paytmAmount) < (paytmConfig?.minDepositInr || 10)}
+                  className="w-full py-4 px-5 rounded-2xl font-black text-sm uppercase tracking-wider text-white shadow-xl bg-gradient-to-r from-[#002E6E] to-[#00BAF2] hover:opacity-95 disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center justify-center space-x-2 cursor-pointer"
+                >
+                  {creatingPaytmOrder ? (
+                    <>
+                      <RefreshCw className="w-5 h-5 animate-spin shrink-0" />
+                      <span>Initiating Official Paytm Order...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Smartphone className="w-5 h-5 shrink-0" />
+                      <span>Proceed with Paytm {paytmAmount && parseFloat(paytmAmount) >= (paytmConfig?.minDepositInr || 10) ? `(₹${parseFloat(paytmAmount).toFixed(2)})` : ''}</span>
+                      <ArrowRight className="w-4 h-4 shrink-0" />
+                    </>
+                  )}
+                </button>
+              </div>
+            ) : (
+              /* LIVE PAYTM ORDER CHECKOUT & VERIFICATION DISPLAY */
+              <div className="space-y-5 animate-in fade-in duration-200">
+                <div className={`p-4 rounded-2xl border flex items-center justify-between flex-wrap gap-3 ${
+                  isDarkMode ? 'bg-[#141414] border-[#262626]' : 'bg-gray-50 border-gray-200'
+                }`}>
+                  <div>
+                    <div className="text-[10px] font-bold uppercase text-gray-400">Paytm Order / Transaction ID</div>
+                    <div className="flex items-center space-x-2 mt-0.5">
+                      <span className="font-mono text-xs sm:text-sm font-black">{activePaytmOrder.orderId}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(activePaytmOrder.orderId, 'paytmOrderId')}
+                        className="text-gray-400 hover:text-[#00BAF2] cursor-pointer"
+                        title="Copy Order ID"
+                      >
+                        {copiedText === 'paytmOrderId' ? <Check className="w-3.5 h-3.5 text-[#00BAF2]" /> : <Copy className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    {paytmCountdownLabel && ['pending', 'confirming'].includes(activePaytmOrder.status) && (
+                      <span className="px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs font-mono font-bold flex items-center space-x-1.5">
+                        <Timer className="w-3.5 h-3.5" />
+                        <span>Expires in {paytmCountdownLabel}</span>
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActivePaytmOrder(null);
+                        setPaytmError('');
+                        setPaytmSuccess('');
+                      }}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                        isDarkMode ? 'bg-[#1E1E1E] border-[#333] text-gray-300 hover:text-white' : 'bg-white border-gray-300 text-gray-700'
+                      }`}
+                    >
+                      New Deposit
+                    </button>
+                  </div>
+                </div>
+
+                {paytmSuccess && (
+                  <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs flex items-start space-x-2.5">
+                    <CheckCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span className="font-bold">{paytmSuccess}</span>
+                  </div>
+                )}
+
+                {paytmError && (
+                  <div className="p-4 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-400 text-xs flex items-start space-x-2.5">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span className="font-semibold">{paytmError}</span>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+                  {activePaytmOrder.qrCodeData && (
+                    <div className={`md:col-span-5 p-4 rounded-2xl border flex flex-col items-center text-center space-y-3 ${
+                      isDarkMode ? 'bg-[#141414] border-[#262626]' : 'bg-gray-50 border-gray-200'
+                    }`}>
+                      <div className="bg-white p-3 rounded-2xl shadow-md border border-[#00BAF2]/30">
+                        <img
+                          src={activePaytmOrder.qrCodeData}
+                          alt={`Paytm Payment QR for ${activePaytmOrder.orderId}`}
+                          className="w-44 h-44 object-contain"
+                        />
+                      </div>
+                      <p className="text-[11px] text-gray-400">
+                        Scan with Paytm App or click Official Paytm Checkout to complete payment
+                      </p>
+                    </div>
+                  )}
+
+                  <div className={`${activePaytmOrder.qrCodeData ? 'md:col-span-7' : 'md:col-span-12'} space-y-3.5`}>
+                    <div className={`p-4 rounded-2xl border space-y-3 ${
+                      isDarkMode ? 'bg-[#141414] border-[#262626]' : 'bg-gray-50 border-gray-200'
+                    }`}>
+                      <div className="flex items-center justify-between flex-wrap gap-2">
+                        <div>
+                          <div className="text-[10px] uppercase font-bold text-gray-400">Payable Amount</div>
+                          <div className="text-2xl font-black font-mono text-[#00BAF2] mt-0.5">
+                            ₹{Number(activePaytmOrder.amount).toFixed(2)}
+                          </div>
+                        </div>
+
+                        <div className="text-right">
+                          <div className="text-[10px] uppercase font-bold text-gray-400">Gateway</div>
+                          <div className="text-xs font-black font-mono">PAYTM MERCHANT</div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between text-xs pt-2 border-t border-white/5">
+                        <span className="text-gray-400 font-semibold">Verification Status:</span>
+                        <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase ${
+                          activePaytmOrder.status === 'completed'
+                            ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                            : activePaytmOrder.status === 'confirming'
+                            ? 'bg-blue-500/15 text-blue-400 border border-blue-500/30'
+                            : activePaytmOrder.status === 'pending'
+                            ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30'
+                            : 'bg-red-500/15 text-red-400 border border-red-500/30'
+                        }`}>
+                          {activePaytmOrder.status}
+                        </span>
+                      </div>
+
+                      {activePaytmOrder.paytmTxnId && (
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="text-gray-400 font-semibold">Paytm TXNID:</span>
+                          <span className="font-mono text-xs font-bold text-emerald-400">{activePaytmOrder.paytmTxnId}</span>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap gap-2.5">
+                      {activePaytmOrder.paymentUrl && activePaytmOrder.txnToken && ['pending', 'confirming'].includes(activePaytmOrder.status) && (
+                        <form
+                          method="POST"
+                          action={activePaytmOrder.paymentUrl}
+                          target="_top"
+                          className="flex-1 min-w-[200px]"
+                        >
+                          <input type="hidden" name="mid" value={activePaytmOrder.mid} />
+                          <input type="hidden" name="orderId" value={activePaytmOrder.orderId} />
+                          <input type="hidden" name="txnToken" value={activePaytmOrder.txnToken} />
+                          <button
+                            type="submit"
+                            className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-[#002E6E] to-[#00BAF2] hover:opacity-95 text-white text-xs font-black uppercase tracking-wider flex items-center justify-center space-x-2 cursor-pointer shadow-lg"
+                          >
+                            <ExternalLink className="w-4 h-4" />
+                            <span>Open Official Paytm Checkout</span>
+                          </button>
+                        </form>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => checkActivePaytmStatus(activePaytmOrder.orderId, false)}
+                        disabled={pollingPaytmStatus}
+                        className="flex-1 py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black uppercase tracking-wider flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-50"
+                      >
+                        <RefreshCw className={`w-4 h-4 ${pollingPaytmStatus ? 'animate-spin' : ''}`} />
+                        <span>{pollingPaytmStatus ? 'Verifying with Paytm...' : 'Check Payment Status'}</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* ======================================================================= */}
         {/* CRYPTO PAYMENT GATEWAY FLOW                                             */}
@@ -1066,6 +1492,103 @@ export const AddFundsSection: React.FC<AddFundsSectionProps> = ({
         ))}
 
       </div>
+
+      {/* ========================================================================= */}
+      {/* PAYTM PAYMENT ORDERS & VERIFICATION HISTORY                               */}
+      {/* ========================================================================= */}
+      {(paymentMethod === 'paytm' || paytmTransactions.length > 0) && (
+        <div className={`${isDarkMode ? 'bg-[#1C1C1C] border-[#292929] text-white shadow-xl shadow-black/40' : 'bg-white border-gray-200'} rounded-3xl p-5 sm:p-7 border space-y-4 w-full min-w-0`}>
+          <div className="flex justify-between items-center flex-wrap gap-2">
+            <div className="min-w-0 flex-1">
+              <h3 className={`text-base font-black ${isDarkMode ? 'text-white' : 'text-gray-900'} truncate`}>
+                Paytm Payment History
+              </h3>
+              <p className={`text-xs ${isDarkMode ? 'text-gray-400' : 'text-gray-500'} truncate`}>
+                Paytm gateway orders, TXNIDs, and automatic webhook verification statuses
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={fetchPaytmTransactions}
+              className={`p-2.5 rounded-xl border transition-all cursor-pointer shrink-0 ${
+                isDarkMode ? 'bg-[#141414] border-[#282828] text-gray-300 hover:bg-[#202020]' : 'bg-gray-100 border-gray-200 text-gray-700 hover:bg-gray-200'
+              }`}
+              title="Refresh Paytm History"
+            >
+              <RefreshCw className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="overflow-x-auto w-full max-w-full touch-scroll-x rounded-xl">
+            <table className="w-full min-w-[600px] text-left border-collapse">
+              <thead>
+                <tr className={`border-b text-[11px] font-black uppercase tracking-wider ${
+                  isDarkMode ? 'border-[#282828] text-gray-400 bg-[#141414]' : 'border-gray-200 text-gray-600 bg-gray-50'
+                }`}>
+                  <th className="px-4 py-3 rounded-l-xl">Order ID</th>
+                  <th className="px-4 py-3">Paytm TXNID / Mode</th>
+                  <th className="px-4 py-3 text-right">Amount</th>
+                  <th className="px-4 py-3 text-center">Status</th>
+                  <th className="px-4 py-3 text-right rounded-r-xl">Details</th>
+                </tr>
+              </thead>
+              <tbody className={`divide-y text-xs font-semibold ${isDarkMode ? 'divide-[#262626]' : 'divide-gray-100'}`}>
+                {paytmTransactions.length > 0 ? (
+                  paytmTransactions.map((tx) => (
+                    <tr key={tx.id} className={isDarkMode ? 'hover:bg-[#222222]' : 'hover:bg-gray-50'}>
+                      <td className="px-4 py-3.5 font-mono text-[11px] font-bold">{tx.orderId}</td>
+                      <td className="px-4 py-3.5 font-mono text-[11px] text-gray-400">
+                        <div className="text-[#00BAF2] font-bold">{tx.paytmTxnId || tx.bankTxnId || '-'}</div>
+                        <div className="text-[10px] text-gray-500">{tx.paymentMode || 'PAYTM'}</div>
+                      </td>
+                      <td className="px-4 py-3.5 text-right font-mono font-black text-emerald-400">
+                        +₹{Number(tx.amount).toFixed(2)}
+                      </td>
+                      <td className="px-4 py-3.5 text-center">
+                        <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase inline-flex items-center space-x-1 ${
+                          tx.status === 'completed'
+                            ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+                            : tx.status === 'confirming'
+                            ? 'bg-blue-500/10 text-blue-400 border border-blue-500/20'
+                            : tx.status === 'pending'
+                            ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
+                            : 'bg-red-500/10 text-red-400 border border-red-500/20'
+                        }`}>
+                          <span>{tx.status}</span>
+                        </span>
+                      </td>
+                      <td className="px-4 py-3.5 text-right">
+                        {['pending', 'confirming'].includes(tx.status) ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPaymentMethod('paytm');
+                              setActivePaytmOrder(tx);
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-[#00BAF2]/15 text-[#00BAF2] hover:bg-[#00BAF2]/25 text-[11px] font-bold cursor-pointer"
+                          >
+                            View Order
+                          </button>
+                        ) : (
+                          <span className="font-mono text-[11px] text-gray-500">
+                            {new Date(tx.createdAt).toLocaleDateString()} {new Date(tx.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={5} className="text-center py-8 text-gray-500 text-xs">
+                      No Paytm payment orders created yet.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* ========================================================================= */}
       {/* CRYPTO PAYMENT INVOICES & VERIFICATION HISTORY                            */}

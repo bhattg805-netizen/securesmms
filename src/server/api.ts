@@ -9,6 +9,7 @@ import {
   orders,
   payments,
   cryptoTransactions,
+  paytmTransactions,
   coupons,
   tickets,
   ticketMessages,
@@ -35,6 +36,12 @@ import {
   normalizeNetworkName,
   fetchLiveUsdtToInrRate,
 } from './cryptoPayment';
+import {
+  resolvePaytmCredentials,
+  createPaytmOrder,
+  fetchPaytmOrderStatus,
+  verifyPaytmWebhookOrCallback,
+} from './paytmPayment';
 import { sendOtpSms } from './smsService';
 import { requireAuth, requireAdmin, AuthRequest } from '../middleware/auth';
 import { eq, and, desc, sql, or, inArray, gte, lt, ne } from 'drizzle-orm';
@@ -1145,13 +1152,14 @@ const DEFAULT_SETTINGS: Record<string, string> = {
   cryptoQrUrl: '',
   cryptoInstructions: 'Send USDT (TRC-20) or TRX to the official wallet address. Submit the 12-digit transaction ID or hash.',
 
-  // 6. Paytm Direct (Optional Method)
+  // 6. Paytm Direct / Official Paytm Gateway
   paytmStatus: 'enabled',
-  paytmTitle: 'Paytm Only',
+  paytmTitle: 'Paytm Payment',
+  paytmMinDeposit: '10',
   paytmVpa: '8795005604@paytm',
   paytmMerchantName: 'YouthSMM Paytm',
   paytmQrUrl: '',
-  paytmInstructions: 'Scan with Paytm App.',
+  paytmInstructions: 'Pay using Paytm Wallet, Paytm UPI, Debit/Credit Card, or NetBanking via Official Paytm Checkout. Your YouthSMM wallet credits automatically once confirmed.',
 
   // 7. Google Pay Direct (Optional Method)
   gpayStatus: 'enabled',
@@ -5443,6 +5451,569 @@ router.get('/admin/crypto/transactions', requireAdmin, async (req: AuthRequest, 
   }
 });
 
+// ============================================================================
+// PAYTM MERCHANT PAYMENT GATEWAY ROUTES (Automatic Verification + Webhooks)
+// ============================================================================
+
+function getPublicPaytmBaseOrigin(req: any, settingsMap?: Record<string, string>): string {
+  const customAppUrl = (
+    process.env.APP_URL ||
+    process.env.SITE_URL ||
+    process.env.VITE_APP_URL ||
+    settingsMap?.websiteUrl ||
+    ''
+  ).trim().replace(/\/+$/, '');
+  if (customAppUrl && /^https?:\/\//i.test(customAppUrl)) {
+    return customAppUrl;
+  }
+  const rawProto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
+  const rawHost = String(req.headers['x-forwarded-host'] || req.get('host') || 'www.youthsmm.com').split(',')[0].trim();
+  const proto = rawHost.includes('localhost') || rawHost.includes('127.0.0.1') ? 'http' : rawProto || 'https';
+  return `${proto}://${rawHost}`;
+}
+
+function getPaytmGatewaySettings(settingsMap: Record<string, string>) {
+  const enabled = settingsMap['paytmStatus'] !== 'disabled';
+  const title = settingsMap['paytmTitle'] || 'Paytm Payment';
+  const minDepositInr = Math.max(
+    1,
+    parseFloat(settingsMap['paytmMinDeposit'] || process.env.PAYTM_MIN_DEPOSIT || '10') || 10
+  );
+  const instructions =
+    settingsMap['paytmInstructions'] ||
+    'Pay securely using Paytm App, Paytm UPI, Wallet, Card, or NetBanking. Your YouthSMM wallet credits automatically once Paytm confirms the transaction.';
+  return { enabled, title, minDepositInr, instructions };
+}
+
+async function creditPaytmTransactionOnce(params: {
+  txRecord: typeof paytmTransactions.$inferSelect;
+  paytmTxnId?: string | null;
+  bankTxnId?: string | null;
+  paymentMode?: string | null;
+  respCode?: string | null;
+  respMsg?: string | null;
+  rawWebhookPayload?: string | null;
+}): Promise<{ creditedNow: boolean; updatedRecord: typeof paytmTransactions.$inferSelect; newBalance?: number }> {
+  const { txRecord, paytmTxnId, bankTxnId, paymentMode, respCode, respMsg, rawWebhookPayload } = params;
+
+  const txResult = await db.transaction(async (tx) => {
+    // Conditional atomic lock (transitions only rows where credited = 0)
+    const lockedRows = await tx
+      .update(paytmTransactions)
+      .set({
+        status: 'completed',
+        credited: 1,
+        paytmTxnId: paytmTxnId || txRecord.paytmTxnId,
+        bankTxnId: bankTxnId || txRecord.bankTxnId,
+        paymentMode: paymentMode || txRecord.paymentMode,
+        respCode: respCode || txRecord.respCode || '01',
+        respMsg: respMsg || txRecord.respMsg || 'Txn Success',
+        lastWebhookPayload: rawWebhookPayload ? rawWebhookPayload.slice(0, 4000) : txRecord.lastWebhookPayload,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(paytmTransactions.id, txRecord.id), eq(paytmTransactions.credited, 0)))
+      .returning();
+
+    if (lockedRows.length === 0) {
+      const [latest] = await tx
+        .select()
+        .from(paytmTransactions)
+        .where(eq(paytmTransactions.id, txRecord.id))
+        .limit(1);
+      return { creditedNow: false, updatedRecord: latest || txRecord };
+    }
+
+    const locked = lockedRows[0];
+    const creditInr = Number(locked.amount) || 0;
+    let newBalance: number | undefined;
+
+    if (creditInr > 0) {
+      const [updatedUser] = await tx
+        .update(users)
+        .set({ balance: sql`${users.balance} + ${creditInr}` })
+        .where(eq(users.id, locked.userId))
+        .returning();
+      if (updatedUser) {
+        newBalance = Number(updatedUser.balance);
+      }
+
+      const methodLabel = locked.paymentMode
+        ? `Paytm Gateway (${locked.paymentMode})`
+        : 'Paytm Payment Gateway';
+      const existingPayment = await tx
+        .select()
+        .from(payments)
+        .where(eq(payments.transactionId, locked.orderId))
+        .limit(1);
+
+      let paymentId = existingPayment[0]?.id || null;
+      if (!paymentId) {
+        const [insertedPayment] = await tx
+          .insert(payments)
+          .values({
+            userId: locked.userId,
+            amount: creditInr,
+            paymentMethod: methodLabel,
+            transactionId: locked.orderId,
+            status: 'completed',
+          })
+          .returning();
+        paymentId = insertedPayment?.id || null;
+      }
+
+      if (paymentId) {
+        await tx
+          .update(paytmTransactions)
+          .set({ paymentId, updatedAt: new Date() })
+          .where(eq(paytmTransactions.id, locked.id));
+        locked.paymentId = paymentId;
+      }
+    }
+
+    return { creditedNow: true, updatedRecord: locked, newBalance };
+  });
+
+  if (txResult.creditedNow) {
+    try {
+      const methodLabel = txResult.updatedRecord.paymentMode
+        ? `Paytm Gateway (${txResult.updatedRecord.paymentMode})`
+        : 'Paytm Payment Gateway';
+      if (txResult.newBalance !== undefined) {
+        await syncUserBalanceToSupabase(txResult.updatedRecord.userId, txResult.newBalance);
+      }
+      await syncPaymentToSupabase({
+        userId: txResult.updatedRecord.userId,
+        amount: txResult.updatedRecord.amount,
+        paymentMethod: methodLabel,
+        transactionId: txResult.updatedRecord.orderId,
+        status: 'completed',
+      });
+    } catch (syncErr) {
+      console.warn('Supabase sync notice after Paytm credit:', syncErr);
+    }
+
+    await logActivity(
+      txResult.updatedRecord.userId,
+      'Paytm Deposit Credited',
+      `Order ${txResult.updatedRecord.orderId} (₹${Number(txResult.updatedRecord.amount).toFixed(2)}) confirmed & credited.`,
+      '0.0.0.0'
+    );
+  }
+
+  return txResult;
+}
+
+// 1. User: Get Paytm Gateway Config (Safe, Never Exposes Secrets)
+router.get('/user/paytm/config', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const settingsMap = await getSettingsMap();
+    const creds = resolvePaytmCredentials();
+    const cfg = getPaytmGatewaySettings(settingsMap);
+    res.json({
+      enabled: cfg.enabled,
+      configured: creds.configured,
+      env: creds.env,
+      title: cfg.title,
+      minDepositInr: cfg.minDepositInr,
+      instructions: cfg.instructions,
+    });
+  } catch (error) {
+    console.error('Error loading Paytm config:', error);
+    res.status(500).json({ error: 'Failed to load Paytm payment settings.' });
+  }
+});
+
+// 2. User: Create Official Paytm Transaction Order
+router.post('/user/paytm/create-order', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
+
+    const settingsMap = await getSettingsMap();
+    const cfg = getPaytmGatewaySettings(settingsMap);
+    if (!cfg.enabled) {
+      return res.status(403).json({ error: 'Paytm Payment gateway is currently disabled by administrator.' });
+    }
+
+    const creds = resolvePaytmCredentials();
+    if (!creds.configured) {
+      return res.status(503).json({
+        error: 'Paytm merchant credentials (PAYTM_MID / PAYTM_MERCHANT_KEY) are not configured on the server yet.',
+        missingCredentials: true,
+      });
+    }
+
+    const rawAmount = parseFloat(req.body?.amount);
+    if (isNaN(rawAmount) || rawAmount < cfg.minDepositInr || rawAmount > 200000) {
+      return res.status(400).json({
+        error: `Deposit amount must be between ₹${cfg.minDepositInr} and ₹2,00,000.`,
+      });
+    }
+
+    const amountInr = Number(rawAmount.toFixed(2));
+    const orderId = `PTM-${req.user.id}-${Date.now()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+    const origin = getPublicPaytmBaseOrigin(req, settingsMap);
+    const callbackUrl = `${origin}/api/paytm/callback`;
+
+    const orderRes = await createPaytmOrder({
+      orderId,
+      userId: req.user.id,
+      amountInr,
+      callbackUrl,
+      userEmail: req.user.email,
+      vpaFallback: settingsMap['paytmVpa'] || null,
+      merchantName: settingsMap['paytmMerchantName'] || 'YouthSMM',
+    });
+
+    const [created] = await db
+      .insert(paytmTransactions)
+      .values({
+        userId: req.user.id,
+        orderId,
+        mid: orderRes.mid,
+        amount: amountInr,
+        currency: 'INR',
+        txnToken: orderRes.txnToken,
+        paymentUrl: orderRes.paymentUrl,
+        qrCodeData: orderRes.qrCodeData,
+        status: orderRes.status,
+        credited: 0,
+        expiresAt: orderRes.expiresAt,
+      })
+      .returning();
+
+    await logActivity(
+      req.user.id,
+      'Paytm Order Created',
+      `Created Paytm payment order ${orderId} for ₹${amountInr.toFixed(2)}.`,
+      req.ip
+    );
+
+    res.status(201).json({
+      success: true,
+      transaction: created,
+    });
+  } catch (error: any) {
+    console.error('Error creating Paytm order:', error);
+    res.status(502).json({ error: error?.message || 'Failed to initiate Paytm payment order.' });
+  }
+});
+
+// 3. User: List Paytm Payment History (Marks locally expired pending orders)
+router.get('/user/paytm/transactions', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
+
+    const list = await db
+      .select()
+      .from(paytmTransactions)
+      .where(eq(paytmTransactions.userId, req.user.id))
+      .orderBy(desc(paytmTransactions.createdAt));
+
+    const nowMs = Date.now();
+    for (const item of list) {
+      if (item.status === 'pending' && item.expiresAt && new Date(item.expiresAt).getTime() < nowMs) {
+        item.status = 'expired';
+        await db
+          .update(paytmTransactions)
+          .set({ status: 'expired', updatedAt: new Date() })
+          .where(and(eq(paytmTransactions.id, item.id), eq(paytmTransactions.credited, 0)));
+      }
+    }
+
+    res.json(list);
+  } catch (error) {
+    console.error('Error fetching user Paytm transactions:', error);
+    res.status(500).json({ error: 'Failed to retrieve Paytm transactions.' });
+  }
+});
+
+// 4. User: Poll Live Order Status From Official Paytm Status API
+router.get('/user/paytm/status/:orderId', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
+    const orderId = String(req.params.orderId || '').trim();
+    if (!orderId) return res.status(400).json({ error: 'Order ID is required.' });
+
+    const [txRecord] = await db
+      .select()
+      .from(paytmTransactions)
+      .where(and(eq(paytmTransactions.orderId, orderId), eq(paytmTransactions.userId, req.user.id)))
+      .limit(1);
+
+    if (!txRecord) {
+      return res.status(404).json({ error: 'Paytm payment order not found.' });
+    }
+
+    if (txRecord.credited === 1 || txRecord.status === 'completed') {
+      const [u] = await db.select().from(users).where(eq(users.id, req.user.id)).limit(1);
+      return res.json({ transaction: txRecord, creditedNow: false, newBalance: u?.balance });
+    }
+
+    const creds = resolvePaytmCredentials();
+    if (creds.configured) {
+      try {
+        const live = await fetchPaytmOrderStatus(txRecord.orderId);
+        const expectedAmt = Number(txRecord.amount) || 0;
+        const paidAmt = live.txnAmount;
+        const sufficientAmount = paidAmt === null || expectedAmt <= 0 || paidAmt >= expectedAmt * 0.99;
+
+        if (live.status === 'completed' && sufficientAmount) {
+          const credited = await creditPaytmTransactionOnce({
+            txRecord,
+            paytmTxnId: live.txnId,
+            bankTxnId: live.bankTxnId,
+            paymentMode: live.paymentMode,
+            respCode: live.respCode,
+            respMsg: live.respMsg,
+            rawWebhookPayload: live.rawPayload,
+          });
+          return res.json({
+            transaction: credited.updatedRecord,
+            creditedNow: credited.creditedNow,
+            newBalance: credited.newBalance,
+          });
+        }
+
+        if (live.status === 'completed' && !sufficientAmount) {
+          const [flagged] = await db
+            .update(paytmTransactions)
+            .set({
+              status: 'failed',
+              paytmTxnId: live.txnId || txRecord.paytmTxnId,
+              bankTxnId: live.bankTxnId || txRecord.bankTxnId,
+              respCode: live.respCode || txRecord.respCode,
+              respMsg: 'Amount mismatch detected',
+              updatedAt: new Date(),
+            })
+            .where(and(eq(paytmTransactions.id, txRecord.id), eq(paytmTransactions.credited, 0)))
+            .returning();
+          return res.json({ transaction: flagged || txRecord, creditedNow: false });
+        }
+
+        if (
+          live.status !== txRecord.status ||
+          (live.txnId && live.txnId !== txRecord.paytmTxnId) ||
+          (live.respMsg && live.respMsg !== txRecord.respMsg)
+        ) {
+          const [updated] = await db
+            .update(paytmTransactions)
+            .set({
+              status: live.status,
+              paytmTxnId: live.txnId || txRecord.paytmTxnId,
+              bankTxnId: live.bankTxnId || txRecord.bankTxnId,
+              paymentMode: live.paymentMode || txRecord.paymentMode,
+              respCode: live.respCode || txRecord.respCode,
+              respMsg: live.respMsg || txRecord.respMsg,
+              updatedAt: new Date(),
+            })
+            .where(and(eq(paytmTransactions.id, txRecord.id), eq(paytmTransactions.credited, 0)))
+            .returning();
+          return res.json({ transaction: updated || txRecord, creditedNow: false });
+        }
+      } catch (pollErr: any) {
+        console.warn('[Paytm Status Poll Notice]', pollErr?.message || pollErr);
+      }
+    }
+
+    if (txRecord.status === 'pending' && txRecord.expiresAt && new Date(txRecord.expiresAt).getTime() < Date.now()) {
+      const [expired] = await db
+        .update(paytmTransactions)
+        .set({ status: 'expired', updatedAt: new Date() })
+        .where(and(eq(paytmTransactions.id, txRecord.id), eq(paytmTransactions.credited, 0)))
+        .returning();
+      return res.json({ transaction: expired || txRecord, creditedNow: false });
+    }
+
+    res.json({ transaction: txRecord, creditedNow: false });
+  } catch (error) {
+    console.error('Paytm status check error:', error);
+    res.status(500).json({ error: 'Failed to check Paytm transaction status.' });
+  }
+});
+
+// 5. Public Verified Paytm Webhook & Browser Callback Endpoint
+router.post(['/webhooks/paytm', '/paytm/webhook', '/paytm/callback'], async (req: any, res) => {
+  try {
+    const verification = verifyPaytmWebhookOrCallback({ body: req.body || {} });
+    const isBrowserCallback = req.path === '/paytm/callback';
+
+    if (!verification.valid || !verification.event) {
+      console.warn('[Paytm Webhook Rejected]:', verification.reason);
+      if (isBrowserCallback) {
+        const origin = getPublicPaytmBaseOrigin(req);
+        return res.redirect(`${origin}/?paytm_error=invalid_signature`);
+      }
+      return res.status(401).json({ error: verification.reason || 'Unauthorized Paytm webhook signature.' });
+    }
+
+    const ev = verification.event;
+    if (!ev.orderId) {
+      return res.status(400).json({ error: 'Paytm payload missing ORDERID.' });
+    }
+
+    const [txRecord] = await db
+      .select()
+      .from(paytmTransactions)
+      .where(eq(paytmTransactions.orderId, ev.orderId))
+      .limit(1);
+
+    if (!txRecord) {
+      if (isBrowserCallback) {
+        const origin = getPublicPaytmBaseOrigin(req);
+        return res.redirect(`${origin}/?paytm_error=order_not_found`);
+      }
+      return res.status(404).json({ error: 'Matching Paytm payment order not found.' });
+    }
+
+    if (txRecord.credited === 1 || txRecord.status === 'completed') {
+      if (isBrowserCallback) {
+        const origin = getPublicPaytmBaseOrigin(req);
+        return res.redirect(`${origin}/?paytm_order=${encodeURIComponent(txRecord.orderId)}`);
+      }
+      return res.status(200).json({ received: true, alreadyCredited: true, status: 'completed' });
+    }
+
+    // Re-verify live status from Paytm v3/order/status API when reported as completed
+    let verifiedEvent = ev;
+    if (ev.status === 'completed') {
+      try {
+        const live = await fetchPaytmOrderStatus(txRecord.orderId);
+        verifiedEvent = live;
+      } catch {
+        // Already checksum-verified from Paytm signed payload
+      }
+    }
+
+    const expectedAmt = Number(txRecord.amount) || 0;
+    const paidAmt = verifiedEvent.txnAmount;
+    const sufficientAmount = paidAmt === null || expectedAmt <= 0 || paidAmt >= expectedAmt * 0.99;
+
+    if (verifiedEvent.status === 'completed') {
+      if (!sufficientAmount) {
+        await db
+          .update(paytmTransactions)
+          .set({
+            status: 'failed',
+            paytmTxnId: verifiedEvent.txnId || txRecord.paytmTxnId,
+            bankTxnId: verifiedEvent.bankTxnId || txRecord.bankTxnId,
+            respCode: verifiedEvent.respCode || txRecord.respCode,
+            respMsg: 'Underpayment / amount mismatch detected',
+            lastWebhookPayload: verifiedEvent.rawPayload.slice(0, 4000),
+            updatedAt: new Date(),
+          })
+          .where(and(eq(paytmTransactions.id, txRecord.id), eq(paytmTransactions.credited, 0)));
+
+        if (isBrowserCallback) {
+          const origin = getPublicPaytmBaseOrigin(req);
+          return res.redirect(`${origin}/?paytm_order=${encodeURIComponent(txRecord.orderId)}`);
+        }
+        return res.status(200).json({ received: true, status: 'failed', reason: 'Amount mismatch' });
+      }
+
+      const creditRes = await creditPaytmTransactionOnce({
+        txRecord,
+        paytmTxnId: verifiedEvent.txnId,
+        bankTxnId: verifiedEvent.bankTxnId,
+        paymentMode: verifiedEvent.paymentMode,
+        respCode: verifiedEvent.respCode,
+        respMsg: verifiedEvent.respMsg,
+        rawWebhookPayload: verifiedEvent.rawPayload,
+      });
+
+      if (isBrowserCallback) {
+        const origin = getPublicPaytmBaseOrigin(req);
+        return res.redirect(`${origin}/?paytm_order=${encodeURIComponent(txRecord.orderId)}`);
+      }
+      return res.status(200).json({
+        received: true,
+        status: 'completed',
+        creditedNow: creditRes.creditedNow,
+      });
+    }
+
+    await db
+      .update(paytmTransactions)
+      .set({
+        status: verifiedEvent.status,
+        paytmTxnId: verifiedEvent.txnId || txRecord.paytmTxnId,
+        bankTxnId: verifiedEvent.bankTxnId || txRecord.bankTxnId,
+        paymentMode: verifiedEvent.paymentMode || txRecord.paymentMode,
+        respCode: verifiedEvent.respCode || txRecord.respCode,
+        respMsg: verifiedEvent.respMsg || txRecord.respMsg,
+        lastWebhookPayload: verifiedEvent.rawPayload.slice(0, 4000),
+        updatedAt: new Date(),
+      })
+      .where(and(eq(paytmTransactions.id, txRecord.id), eq(paytmTransactions.credited, 0)));
+
+    if (isBrowserCallback) {
+      const origin = getPublicPaytmBaseOrigin(req);
+      return res.redirect(`${origin}/?paytm_order=${encodeURIComponent(txRecord.orderId)}`);
+    }
+    res.status(200).json({ received: true, status: verifiedEvent.status });
+  } catch (error) {
+    console.error('Paytm webhook/callback error:', error);
+    res.status(500).json({ error: 'Paytm webhook processing failed.' });
+  }
+});
+
+// 6. Admin: Safe Masked Paytm Gateway Readiness & Webhook/Callback Info
+router.get('/admin/paytm/status', requireAdmin, async (req: AuthRequest, res) => {
+  try {
+    const settingsMap = await getSettingsMap();
+    const creds = resolvePaytmCredentials();
+    const origin = getPublicPaytmBaseOrigin(req, settingsMap);
+    res.json({
+      env: creds.env,
+      website: creds.website,
+      configured: creds.configured,
+      midConfigured: creds.midConfigured,
+      keyConfigured: creds.keyConfigured,
+      webhookUrl: `${origin}/api/webhooks/paytm`,
+      callbackUrl: `${origin}/api/paytm/callback`,
+    });
+  } catch (error) {
+    console.error('Admin Paytm status error:', error);
+    res.status(500).json({ error: 'Failed to check Paytm gateway configuration status.' });
+  }
+});
+
+// 7. Admin: List All Paytm Transactions Across Users
+router.get('/admin/paytm/transactions', requireAdmin, async (req: AuthRequest, res) => {
+  try {
+    const rows = await db
+      .select({
+        id: paytmTransactions.id,
+        userId: paytmTransactions.userId,
+        paymentId: paytmTransactions.paymentId,
+        orderId: paytmTransactions.orderId,
+        mid: paytmTransactions.mid,
+        amount: paytmTransactions.amount,
+        currency: paytmTransactions.currency,
+        paytmTxnId: paytmTransactions.paytmTxnId,
+        bankTxnId: paytmTransactions.bankTxnId,
+        paymentMode: paytmTransactions.paymentMode,
+        paymentUrl: paytmTransactions.paymentUrl,
+        status: paytmTransactions.status,
+        respCode: paytmTransactions.respCode,
+        respMsg: paytmTransactions.respMsg,
+        credited: paytmTransactions.credited,
+        expiresAt: paytmTransactions.expiresAt,
+        createdAt: paytmTransactions.createdAt,
+        updatedAt: paytmTransactions.updatedAt,
+        userEmail: users.email,
+        userName: users.name,
+      })
+      .from(paytmTransactions)
+      .leftJoin(users, eq(paytmTransactions.userId, users.id))
+      .orderBy(desc(paytmTransactions.createdAt));
+
+    res.json(rows);
+  } catch (error) {
+    console.error('Admin Paytm transactions error:', error);
+    res.status(500).json({ error: 'Failed to retrieve Paytm transactions.' });
+  }
+});
+
 // Affiliate: Get Stats / Create program
 router.get('/user/affiliate', requireAuth, async (req: AuthRequest, res) => {
   try {
@@ -7471,6 +8042,8 @@ router.get(['/public-settings', '/public/settings', '/settings/public'], async (
       'nowpaymentsIpnSecret',
       'heleketApiKey',
       'cryptomusApiKey',
+      'paytmMerchantKey',
+      'paytmWebhookSecret',
     ];
     for (const [key, val] of Object.entries(map)) {
       if (!privateKeys.includes(key)) {

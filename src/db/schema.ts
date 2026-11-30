@@ -302,6 +302,45 @@ export const cryptoTransactionsRelations = relations(cryptoTransactions, ({ one 
   }),
 }));
 
+// 6c. Paytm Transactions Table (Official Paytm Gateway Orders & Idempotent Crediting)
+export const paytmTransactions = pgTable('paytm_transactions', {
+  id: serial('id').primaryKey(),
+  userId: integer('user_id')
+    .references(() => users.id, { onDelete: 'cascade' })
+    .notNull(),
+  paymentId: integer('payment_id')
+    .references(() => payments.id, { onDelete: 'set null' }),
+  orderId: text('order_id').notNull().unique(),
+  mid: text('mid').notNull(),
+  amount: doublePrecision('amount').notNull(),
+  currency: text('currency').default('INR').notNull(),
+  txnToken: text('txn_token'),
+  paytmTxnId: text('paytm_txn_id'),
+  bankTxnId: text('bank_txn_id'),
+  paymentMode: text('payment_mode'),
+  paymentUrl: text('payment_url'),
+  qrCodeData: text('qr_code_data'),
+  status: text('status').default('pending').notNull(), // 'pending' | 'confirming' | 'completed' | 'expired' | 'failed'
+  respCode: text('resp_code'),
+  respMsg: text('resp_msg'),
+  credited: integer('credited').default(0).notNull(), // 0 = not credited, 1 = credited atomically
+  expiresAt: timestamp('expires_at'),
+  lastWebhookPayload: text('last_webhook_payload'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const paytmTransactionsRelations = relations(paytmTransactions, ({ one }) => ({
+  user: one(users, {
+    fields: [paytmTransactions.userId],
+    references: [users.id],
+  }),
+  payment: one(payments, {
+    fields: [paytmTransactions.paymentId],
+    references: [payments.id],
+  }),
+}));
+
 export const ticketsRelations = relations(tickets, ({ one, many }) => ({
   user: one(users, {
     fields: [tickets.userId],

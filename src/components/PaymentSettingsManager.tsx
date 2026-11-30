@@ -25,7 +25,7 @@ import {
   Clock,
   XCircle,
 } from 'lucide-react';
-import type { AdminCryptoStatus, CryptoTransaction } from '../types';
+import type { AdminCryptoStatus, CryptoTransaction, AdminPaytmStatus, PaytmTransaction } from '../types';
 
 interface PaymentSettingsManagerProps {
   token: string;
@@ -77,9 +77,38 @@ export const PaymentSettingsManager: React.FC<PaymentSettingsManagerProps> = ({
     }
   };
 
+  // Paytm Merchant Admin Status & Ledger States
+  const [paytmAdminStatus, setPaytmAdminStatus] = useState<AdminPaytmStatus | null>(null);
+  const [paytmAdminTxs, setPaytmAdminTxs] = useState<PaytmTransaction[]>([]);
+  const [loadingPaytmAdmin, setLoadingPaytmAdmin] = useState<boolean>(false);
+  const [paytmFilterStatus, setPaytmFilterStatus] = useState<string>('all');
+
+  const fetchPaytmAdminData = async () => {
+    if (!token) return;
+    setLoadingPaytmAdmin(true);
+    try {
+      const [statusRes, txRes] = await Promise.all([
+        fetch('/api/admin/paytm/status', { headers: { Authorization: `Bearer ${token}` } }),
+        fetch('/api/admin/paytm/transactions', { headers: { Authorization: `Bearer ${token}` } }),
+      ]);
+      if (statusRes.ok) {
+        setPaytmAdminStatus(await statusRes.json());
+      }
+      if (txRes.ok) {
+        setPaytmAdminTxs(await txRes.json());
+      }
+    } catch (err) {
+      console.error('Error loading admin Paytm status:', err);
+    } finally {
+      setLoadingPaytmAdmin(false);
+    }
+  };
+
   React.useEffect(() => {
     if (activeSubTab === 'crypto') {
       fetchCryptoAdminData();
+    } else if (activeSubTab === 'paytm') {
+      fetchPaytmAdminData();
     }
   }, [activeSubTab, token]);
 
@@ -142,6 +171,8 @@ export const PaymentSettingsManager: React.FC<PaymentSettingsManagerProps> = ({
         }
         if (activeSubTab === 'crypto') {
           showSuccess('Crypto Payment settings saved successfully! ✓');
+        } else if (activeSubTab === 'paytm') {
+          showSuccess('Paytm Payment settings saved successfully! ✓');
         } else {
           showSuccess(`BharatPe UPI ID updated to "${payloadToSend.bharatpeVpa || 'saved UPI'}" & QR generated! ✓`);
         }
@@ -735,168 +766,301 @@ export const PaymentSettingsManager: React.FC<PaymentSettingsManagerProps> = ({
       )}
 
       {/* ========================================================================= */}
-      {/* 3. PAYTM UPI CONFIGURATION                                                */}
+      {/* 3. PAYTM MERCHANT PAYMENT GATEWAY & TRANSACTIONS LEDGER                   */}
       {/* ========================================================================= */}
       {activeSubTab === 'paytm' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className={`lg:col-span-7 ${cardBg} p-6 rounded-2xl border space-y-6 shadow-xs`}>
-            <div className="flex items-center justify-between border-b border-white/5 pb-4">
-              <div className="flex items-center space-x-3">
-                <div className="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400 font-bold text-lg">
-                  Paytm
+        <div className="space-y-6 animate-in fade-in duration-300">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            {/* Settings Column */}
+            <div className={`lg:col-span-7 ${cardBg} p-6 rounded-2xl border space-y-5 shadow-xs`}>
+              <div className="flex items-center justify-between border-b border-white/5 pb-4">
+                <div className="flex items-center space-x-3">
+                  <div className="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400 font-bold text-sm">
+                    Paytm
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-white flex items-center space-x-2">
+                      <span>Paytm Merchant Payment Gateway</span>
+                    </h3>
+                    <p className="text-[11px] text-gray-400">Official Paytm Checkout, UPI QR & signed webhook/checksum verification</p>
+                  </div>
                 </div>
-                <div>
-                  <h3 className="text-sm font-bold text-white flex items-center space-x-2">
-                    <span>Paytm All-in-One UPI</span>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-300 border border-blue-500/20 uppercase font-mono">
-                      Active
-                    </span>
-                  </h3>
-                  <p className="text-[11px] text-gray-400">Accept payments via Paytm Wallet, UPI, and RuPay</p>
-                </div>
+
+                <select
+                  value={panelSettings.paytmStatus || 'enabled'}
+                  onChange={e => setPanelSettings({ ...panelSettings, paytmStatus: e.target.value })}
+                  className="px-3 py-1.5 rounded-xl bg-[#0b101f] border border-blue-500/30 text-xs font-bold text-blue-300 focus:outline-none cursor-pointer"
+                >
+                  <option value="enabled">Enabled (Active)</option>
+                  <option value="disabled">Disabled (Inactive)</option>
+                </select>
               </div>
 
-              <select
-                value={panelSettings.paytmStatus || 'enabled'}
-                onChange={e => setPanelSettings({ ...panelSettings, paytmStatus: e.target.value })}
-                className="px-3 py-1.5 rounded-xl bg-[#0b101f] border border-blue-500/30 text-xs font-bold text-blue-300 focus:outline-none cursor-pointer"
-              >
-                <option value="enabled">Enabled (Active)</option>
-                <option value="disabled">Disabled (Inactive)</option>
-              </select>
-            </div>
+              <div className="space-y-4 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wide mb-1.5">
+                      Display Title
+                    </label>
+                    <input
+                      type="text"
+                      value={panelSettings.paytmTitle || 'Paytm Payment'}
+                      onChange={e => setPanelSettings({ ...panelSettings, paytmTitle: e.target.value })}
+                      placeholder="Paytm Payment"
+                      className={`w-full px-4 py-2.5 rounded-xl text-xs focus:outline-none transition-colors ${inputBg}`}
+                    />
+                  </div>
 
-            <div className="space-y-4 text-xs">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wide mb-1.5">
-                    Paytm Merchant Name
-                  </label>
-                  <input
-                    type="text"
-                    value={panelSettings.paytmMerchantName || ''}
-                    onChange={e => setPanelSettings({ ...panelSettings, paytmMerchantName: e.target.value })}
-                    placeholder="YouthSMM Paytm"
-                    className={`w-full px-4 py-2.5 rounded-xl text-xs focus:outline-none transition-colors ${inputBg}`}
-                  />
+                  <div>
+                    <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wide mb-1.5">
+                      Minimum Deposit (INR ₹)
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      step="1"
+                      value={panelSettings.paytmMinDeposit || '10'}
+                      onChange={e => setPanelSettings({ ...panelSettings, paytmMinDeposit: e.target.value })}
+                      className={`w-full px-4 py-2.5 rounded-xl font-mono text-xs focus:outline-none transition-colors ${inputBg}`}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wide mb-1.5">
+                      Paytm Merchant Name
+                    </label>
+                    <input
+                      type="text"
+                      value={panelSettings.paytmMerchantName || ''}
+                      onChange={e => setPanelSettings({ ...panelSettings, paytmMerchantName: e.target.value })}
+                      placeholder="YouthSMM Paytm"
+                      className={`w-full px-4 py-2.5 rounded-xl text-xs focus:outline-none transition-colors ${inputBg}`}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wide mb-1.5">
+                      Paytm UPI ID (VPA)
+                    </label>
+                    <div className="relative">
+                      <input
+                        type="text"
+                        value={panelSettings.paytmVpa || ''}
+                        onChange={e => setPanelSettings({ ...panelSettings, paytmVpa: e.target.value })}
+                        placeholder="paytmqr...@paytm"
+                        className={`w-full px-4 py-2.5 pr-16 rounded-xl font-mono text-xs font-bold text-blue-400 focus:outline-none transition-colors ${inputBg}`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => copyToClipboard(panelSettings.paytmVpa || '', 'paytmVpa')}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 px-2 py-1 rounded-lg bg-blue-500/20 text-blue-300 text-[10px] font-bold hover:bg-blue-500/30 cursor-pointer"
+                      >
+                        {copiedField === 'paytmVpa' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                      </button>
+                    </div>
+                  </div>
                 </div>
 
                 <div>
                   <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wide mb-1.5">
-                    Paytm Registered Mobile (+91)
+                    Checkout Instructions
                   </label>
-                  <input
-                    type="text"
-                    maxLength={10}
-                    value={panelSettings.paytmPhone || panelSettings.bharatpePhone || ''}
-                    onChange={e => setPanelSettings({ ...panelSettings, paytmPhone: e.target.value.replace(/\D/g, '') })}
-                    placeholder="8795005604"
-                    className={`w-full px-4 py-2.5 rounded-xl font-mono text-xs focus:outline-none transition-colors ${inputBg}`}
+                  <textarea
+                    rows={2}
+                    value={
+                      panelSettings.paytmInstructions ||
+                      'Pay securely using Paytm App, Paytm UPI, Wallet, Card, or NetBanking. Your YouthSMM wallet credits automatically once Paytm confirms the transaction.'
+                    }
+                    onChange={e => setPanelSettings({ ...panelSettings, paytmInstructions: e.target.value })}
+                    className={`w-full px-3.5 py-2.5 rounded-xl border text-xs focus:outline-none ${inputBg}`}
                   />
                 </div>
-              </div>
 
-              <div>
-                <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wide mb-1.5">
-                  Paytm UPI ID (VPA)
-                </label>
-                <div className="relative">
-                  <input
-                    type="text"
-                    value={panelSettings.paytmVpa || ''}
-                    onChange={e => setPanelSettings({ ...panelSettings, paytmVpa: e.target.value })}
-                    placeholder="8795005604@paytm"
-                    className={`w-full px-4 py-2.5 pr-20 rounded-xl font-mono text-xs font-bold text-blue-400 focus:outline-none transition-colors ${inputBg}`}
-                  />
+                <div className="flex justify-end">
                   <button
                     type="button"
-                    onClick={() => copyToClipboard(panelSettings.paytmVpa || '8795005604@paytm', 'paytmVpa')}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 px-2.5 py-1 rounded-lg bg-blue-500/20 text-blue-300 text-[10px] font-bold hover:bg-blue-500/30 transition-colors flex items-center space-x-1 cursor-pointer"
+                    onClick={() => handleSaveAllSettings()}
+                    disabled={loading}
+                    className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs transition-all shadow-md flex items-center space-x-2 cursor-pointer disabled:opacity-50"
                   >
-                    {copiedField === 'paytmVpa' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                    <span>{copiedField === 'paytmVpa' ? 'Copied' : 'Copy'}</span>
+                    {loading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-4 h-4" />}
+                    <span>Save Paytm Settings</span>
                   </button>
                 </div>
               </div>
+            </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wide mb-1.5">
-                    Paytm Merchant MID (Optional)
-                  </label>
-                  <input
-                    type="text"
-                    value={panelSettings.paytmMerchantId || ''}
-                    onChange={e => setPanelSettings({ ...panelSettings, paytmMerchantId: e.target.value })}
-                    placeholder="PAYTM_MID"
-                    className={`w-full px-4 py-2.5 rounded-xl font-mono text-xs focus:outline-none transition-colors ${inputBg}`}
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wide mb-1.5">
-                    Custom Paytm QR Code URL (Optional)
-                  </label>
-                  <input
-                    type="text"
-                    value={panelSettings.paytmQrUrl || ''}
-                    onChange={e => setPanelSettings({ ...panelSettings, paytmQrUrl: e.target.value })}
-                    placeholder="https://example.com/paytm-qr.png"
-                    className={`w-full px-4 py-2.5 rounded-xl font-mono text-xs focus:outline-none transition-colors ${inputBg}`}
-                  />
-                </div>
+            {/* Environment Security & Callback Status Column */}
+            <div className={`lg:col-span-5 ${cardBg} p-6 rounded-2xl border space-y-4 shadow-xs text-xs`}>
+              <div className="flex items-center justify-between">
+                <h4 className="font-bold text-white text-sm flex items-center space-x-2">
+                  <Server className="w-4 h-4 text-blue-400" />
+                  <span>Paytm Server Credentials</span>
+                </h4>
+                <button
+                  type="button"
+                  onClick={fetchPaytmAdminData}
+                  className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 cursor-pointer"
+                  title="Refresh Status"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${loadingPaytmAdmin ? 'animate-spin' : ''}`} />
+                </button>
               </div>
 
-              <button
-                type="button"
-                onClick={() => handleSaveAllSettings()}
-                disabled={loading}
-                className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs transition-all shadow-md flex items-center space-x-2 cursor-pointer"
-              >
-                {loading && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
-                <span>Save Paytm Settings</span>
-              </button>
+              <p className="text-[11px] text-gray-400">
+                Set <code className="text-blue-400">PAYTM_MID</code> and <code className="text-blue-400">PAYTM_MERCHANT_KEY</code> strictly in Vercel / server environment variables. Secrets are never exposed to the browser.
+              </p>
+
+              <div className="space-y-2">
+                <div className={`p-3 rounded-xl border flex items-center justify-between ${innerBoxBg}`}>
+                  <span className="text-gray-400 font-semibold">Environment Mode</span>
+                  <span className="font-mono font-black text-blue-400 uppercase">
+                    {paytmAdminStatus?.env || 'production'} ({paytmAdminStatus?.website || 'DEFAULT'})
+                  </span>
+                </div>
+
+                <div className={`p-3 rounded-xl border flex items-center justify-between ${innerBoxBg}`}>
+                  <span className="text-gray-400 font-semibold">PAYTM_MID Status</span>
+                  <span className={`font-bold ${paytmAdminStatus?.midConfigured ? 'text-emerald-400' : 'text-amber-400'}`}>
+                    {paytmAdminStatus?.midConfigured ? 'Configured ✓' : 'Missing in ENV'}
+                  </span>
+                </div>
+
+                <div className={`p-3 rounded-xl border flex items-center justify-between ${innerBoxBg}`}>
+                  <span className="text-gray-400 font-semibold">PAYTM_MERCHANT_KEY Status</span>
+                  <span className={`font-bold ${paytmAdminStatus?.keyConfigured ? 'text-emerald-400' : 'text-amber-400'}`}>
+                    {paytmAdminStatus?.keyConfigured ? 'Configured ✓' : 'Missing in ENV'}
+                  </span>
+                </div>
+
+                {paytmAdminStatus?.webhookUrl && (
+                  <div className={`p-3 rounded-xl border space-y-1.5 ${innerBoxBg}`}>
+                    <div className="text-[10px] font-bold uppercase text-gray-400">Signed Webhook URL</div>
+                    <div className="flex items-center justify-between gap-2">
+                      <code className="text-[11px] font-mono text-blue-300 break-all">{paytmAdminStatus.webhookUrl}</code>
+                      <button
+                        type="button"
+                        onClick={() => copyToClipboard(paytmAdminStatus.webhookUrl, 'paytmWebhookUrl')}
+                        className="p-1.5 rounded-lg bg-blue-500/20 text-blue-300 shrink-0 cursor-pointer"
+                      >
+                        {copiedField === 'paytmWebhookUrl' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {paytmAdminStatus?.callbackUrl && (
+                  <div className={`p-3 rounded-xl border space-y-1.5 ${innerBoxBg}`}>
+                    <div className="text-[10px] font-bold uppercase text-gray-400">Checkout Callback URL</div>
+                    <div className="flex items-center justify-between gap-2">
+                      <code className="text-[11px] font-mono text-blue-300 break-all">{paytmAdminStatus.callbackUrl}</code>
+                      <button
+                        type="button"
+                        onClick={() => copyToClipboard(paytmAdminStatus.callbackUrl, 'paytmCallbackUrl')}
+                        className="p-1.5 rounded-lg bg-blue-500/20 text-blue-300 shrink-0 cursor-pointer"
+                      >
+                        {copiedField === 'paytmCallbackUrl' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
-          {/* Paytm Preview */}
-          <div className={`lg:col-span-5 ${cardBg} p-6 rounded-2xl border flex flex-col items-center justify-center space-y-4 shadow-xs`}>
-            <div className="text-center">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-blue-400 bg-blue-500/10 px-2.5 py-1 rounded-full border border-blue-500/20">
-                Paytm Soundbox / Standee Preview
-              </span>
-              <p className="text-xs text-gray-400 mt-1">Accepts Paytm & all UPI applications</p>
+          {/* All Paytm Transactions Admin Ledger */}
+          <div className={`${cardBg} p-6 rounded-2xl border space-y-4 shadow-xs`}>
+            <div className="flex items-center justify-between flex-wrap gap-3">
+              <div>
+                <h4 className="font-bold text-white text-sm">All Paytm Payment Transactions</h4>
+                <p className="text-[11px] text-gray-400">Live audit log of every Paytm order and verified checksum credit</p>
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                {['all', 'pending', 'confirming', 'completed', 'expired', 'failed'].map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setPaytmFilterStatus(st)}
+                    className={`px-3 py-1.5 rounded-lg text-[11px] font-bold uppercase cursor-pointer ${
+                      paytmFilterStatus === st
+                        ? 'bg-blue-600 text-white'
+                        : 'bg-white/5 text-gray-400 hover:text-white'
+                    }`}
+                  >
+                    {st}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={fetchPaytmAdminData}
+                  className="p-2 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 cursor-pointer"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${loadingPaytmAdmin ? 'animate-spin' : ''}`} />
+                </button>
+              </div>
             </div>
 
-            <div className="w-56 rounded-[2rem] p-4 bg-gradient-to-b from-[#002E6E] to-[#00b9f5] border border-blue-400/40 shadow-2xl flex flex-col items-center select-none text-white">
-              <div className="text-xl font-black italic tracking-tighter mb-2">
-                Pay<span className="text-[#00b9f5]">tm</span>
-              </div>
-
-              <div className="w-full bg-white rounded-2xl p-3 flex flex-col items-center shadow-lg text-gray-950 mb-2">
-                <div className="text-xs font-black uppercase tracking-wider mb-2 text-center text-gray-900">
-                  {panelSettings.paytmMerchantName || 'YouthSMM'}
-                </div>
-                <div className="w-32 h-32 border border-gray-200 rounded-xl p-1 bg-white flex items-center justify-center">
-                  <img
-                    src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(
-                      `upi://pay?pa=${panelSettings.paytmVpa || '8795005604@paytm'}&pn=${encodeURIComponent(
-                        panelSettings.paytmMerchantName || 'YouthSMM'
-                      )}&cu=INR`
-                    )}`}
-                    alt="Paytm QR"
-                    className="w-full h-full object-contain"
-                    referrerPolicy="no-referrer"
-                  />
-                </div>
-                <div className="mt-2 text-[9px] font-mono font-bold text-blue-900 text-center break-all select-all bg-blue-50 px-2 py-1 rounded border border-blue-100 w-full">
-                  {panelSettings.paytmVpa || '8795005604@paytm'}
-                </div>
-              </div>
-
-              <div className="text-[8px] text-white font-bold uppercase tracking-wider mt-1">
-                Zero Convenience Fee
-              </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[740px] text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-white/10 text-[10px] uppercase tracking-wider text-gray-400">
+                    <th className="py-2.5 px-3">Order ID</th>
+                    <th className="py-2.5 px-3">User</th>
+                    <th className="py-2.5 px-3">Paytm TXNID / Mode</th>
+                    <th className="py-2.5 px-3 text-right">Amount</th>
+                    <th className="py-2.5 px-3 text-center">Status</th>
+                    <th className="py-2.5 px-3 text-right">Created</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/5">
+                  {paytmAdminTxs
+                    .filter((t) => paytmFilterStatus === 'all' || t.status === paytmFilterStatus)
+                    .map((tx) => (
+                      <tr key={tx.id} className="hover:bg-white/[0.02]">
+                        <td className="py-3 px-3 font-mono font-bold text-white">{tx.orderId}</td>
+                        <td className="py-3 px-3">
+                          <div className="font-semibold text-white">{tx.userEmail || `User #${tx.userId}`}</div>
+                          {tx.userName && <div className="text-[10px] text-gray-400">{tx.userName}</div>}
+                        </td>
+                        <td className="py-3 px-3 font-mono">
+                          <div className="text-blue-400 font-bold">{tx.paytmTxnId || tx.bankTxnId || '-'}</div>
+                          <div className="text-[10px] text-gray-400">{tx.paymentMode || 'PAYTM'}</div>
+                        </td>
+                        <td className="py-3 px-3 text-right font-mono font-bold text-emerald-400">
+                          ₹{Number(tx.amount).toFixed(2)}
+                        </td>
+                        <td className="py-3 px-3 text-center">
+                          <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase inline-flex items-center space-x-1 ${
+                            tx.status === 'completed'
+                              ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+                              : tx.status === 'confirming'
+                              ? 'bg-blue-500/10 text-blue-400 border border-blue-500/20'
+                              : tx.status === 'pending'
+                              ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
+                              : 'bg-red-500/10 text-red-400 border border-red-500/20'
+                          }`}>
+                            {tx.status === 'completed' && <CheckCircle className="w-3 h-3" />}
+                            {tx.status === 'pending' && <Clock className="w-3 h-3" />}
+                            {(tx.status === 'failed' || tx.status === 'expired') && <XCircle className="w-3 h-3" />}
+                            <span>{tx.status}</span>
+                          </span>
+                        </td>
+                        <td className="py-3 px-3 text-right font-mono text-[11px] text-gray-400">
+                          {new Date(tx.createdAt).toLocaleDateString()} {new Date(tx.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        </td>
+                      </tr>
+                    ))}
+                  {paytmAdminTxs.filter((t) => paytmFilterStatus === 'all' || t.status === paytmFilterStatus).length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="text-center py-8 text-gray-500">
+                        No Paytm transactions found for this filter.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
             </div>
           </div>
         </div>

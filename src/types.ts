@@ -260,5 +260,51 @@ export interface AdminCryptoStatus {
   supportedNetworks: CryptoNetworkOption[];
 }
 
+export type PaytmTransactionStatus = 'pending' | 'confirming' | 'completed' | 'expired' | 'failed';
+
+export interface PaytmGatewayConfig {
+  enabled: boolean;
+  configured: boolean;
+  env: 'production' | 'staging';
+  title: string;
+  minDepositInr: number;
+  instructions: string;
+}
+
+export interface PaytmTransaction {
+  id: number;
+  userId: number;
+  paymentId?: number | null;
+  orderId: string;
+  mid: string;
+  amount: number;
+  currency: string;
+  txnToken?: string | null;
+  paytmTxnId?: string | null;
+  bankTxnId?: string | null;
+  paymentMode?: string | null;
+  paymentUrl?: string | null;
+  qrCodeData?: string | null;
+  status: PaytmTransactionStatus | string;
+  respCode?: string | null;
+  respMsg?: string | null;
+  credited: number;
+  expiresAt?: string | null;
+  createdAt: string;
+  updatedAt?: string;
+  userEmail?: string | null;
+  userName?: string | null;
+}
+
+export interface AdminPaytmStatus {
+  env: 'production' | 'staging';
+  website: string;
+  configured: boolean;
+  midConfigured: boolean;
+  keyConfigured: boolean;
+  webhookUrl: string;
+  callbackUrl: string;
+}
+
 
 

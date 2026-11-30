@@ -121,6 +121,7 @@ export const memoryStore: Record<string, any[]> = {
   providers: [],
   payments: [],
   cryptoTransactions: [],
+  paytmTransactions: [],
   coupons: [],
   tickets: [],
   ticketMessages: [],
@@ -144,6 +145,7 @@ function normalizeMemoryTableName(rawTable: string): string {
     child_panels: 'childPanels',
     refill_requests: 'refillRequests',
     crypto_transactions: 'cryptoTransactions',
+    paytm_transactions: 'paytmTransactions',
   };
   return map[clean] || clean;
 }
@@ -669,6 +671,20 @@ export function executeInMemoryQuery(queryText: string, params: any[] = [], isAr
       if (norm.includes(' where ')) {
         rows = rows.filter((c) => matchesWhere(c, queryText, norm, params));
       }
+    } else if (norm.includes('from "paytm_transactions"') || norm.includes('from paytm_transactions')) {
+      rows = memoryStore.paytmTransactions.map((p) => {
+        const u = memoryStore.users.find((usr) => usr.id === (p.userId ?? p.user_id));
+        return {
+          ...p,
+          userEmail: u?.email ?? p.userEmail ?? null,
+          user_email: u?.email ?? p.user_email ?? null,
+          userName: u?.name ?? p.userName ?? null,
+          user_name: u?.name ?? p.user_name ?? null,
+        };
+      });
+      if (norm.includes(' where ')) {
+        rows = rows.filter((p) => matchesWhere(p, queryText, norm, params));
+      }
     } else if (norm.includes('from "providers"') || norm.includes('from providers')) {
       rows = [...memoryStore.providers];
       if (norm.includes(' where ')) {
@@ -1067,6 +1083,7 @@ export async function ensureSchemaReady(rawQueryFn: (sql: string) => Promise<any
       `ALTER TABLE payments ADD COLUMN IF NOT EXISTS payment_method TEXT DEFAULT 'UPI'`,
       `ALTER TABLE payments ADD COLUMN IF NOT EXISTS transaction_id TEXT`,
       `CREATE TABLE IF NOT EXISTS crypto_transactions (id SERIAL PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, payment_id INTEGER REFERENCES payments(id) ON DELETE SET NULL, order_id TEXT NOT NULL UNIQUE, provider TEXT NOT NULL, provider_payment_id TEXT UNIQUE, fiat_amount DOUBLE PRECISION NOT NULL, fiat_currency TEXT NOT NULL DEFAULT 'INR', usd_amount DOUBLE PRECISION NOT NULL, crypto_amount DOUBLE PRECISION, crypto_currency TEXT NOT NULL DEFAULT 'USDT', network TEXT NOT NULL, pay_address TEXT, payment_url TEXT, qr_code_data TEXT, tx_hash TEXT, status TEXT NOT NULL DEFAULT 'pending', credited INTEGER NOT NULL DEFAULT 0, expires_at TIMESTAMP, last_webhook_payload TEXT, created_at TIMESTAMP NOT NULL DEFAULT NOW(), updated_at TIMESTAMP NOT NULL DEFAULT NOW())`,
+      `CREATE TABLE IF NOT EXISTS paytm_transactions (id SERIAL PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, payment_id INTEGER REFERENCES payments(id) ON DELETE SET NULL, order_id TEXT NOT NULL UNIQUE, mid TEXT NOT NULL, amount DOUBLE PRECISION NOT NULL, currency TEXT NOT NULL DEFAULT 'INR', txn_token TEXT, paytm_txn_id TEXT, bank_txn_id TEXT, payment_mode TEXT, payment_url TEXT, qr_code_data TEXT, status TEXT NOT NULL DEFAULT 'pending', resp_code TEXT, resp_msg TEXT, credited INTEGER NOT NULL DEFAULT 0, expires_at TIMESTAMP, last_webhook_payload TEXT, created_at TIMESTAMP NOT NULL DEFAULT NOW(), updated_at TIMESTAMP NOT NULL DEFAULT NOW())`,
       `CREATE TABLE IF NOT EXISTS settings (id SERIAL PRIMARY KEY, key TEXT NOT NULL UNIQUE, value TEXT NOT NULL, created_at TIMESTAMP NOT NULL DEFAULT NOW(), updated_at TIMESTAMP NOT NULL DEFAULT NOW())`,
     ];
 
