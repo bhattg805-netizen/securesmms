@@ -870,9 +870,25 @@ body {
   .avatar-eyes-group,
   .avatar-head-group,
   .ai-launcher-floating,
-  .ai-launcher-bounce {
+  .ai-launcher-bounce,
+  .icon-shine-sweep {
     animation: none !important;
   }
 }
 
+/* ========================================================================= */
+/* Brand Icon Diagonal White Gloss Sweep (Back & Forth)                      */
+/* ========================================================================= */
+@keyframes iconShineSweep {
+  0%, 100% {
+    transform: translateX(-22px);
+  }
+  50% {
+    transform: translateX(22px);
+  }
+}
 
+.icon-shine-sweep {
+  animation: iconShineSweep 2.6s ease-in-out infinite;
+  will-change: transform;
+}

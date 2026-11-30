@@ -137,17 +137,19 @@ export const InstagramIcon: React.FC<IconProps> = ({ className = 'w-4 h-4', styl
         <rect x="0" y="0" width="64" height="64" fill={`url(#${baseGradId})`} />
         <rect x="0" y="0" width="64" height="64" fill={`url(#${warmGlowId})`} />
 
-        {/* Signature Diagonal White Glossy Light Streak */}
-        <path
-          d="M6 12 L15 2 L42 62 L31 63 Z"
-          fill="#FFFFFF"
-          opacity="0.48"
-          filter={`url(#${blurId})`}
-        />
-        <path
-          d="M9 10 L14 5 L39 61 L33 62 Z"
-          fill={`url(#${shineGradId})`}
-        />
+        {/* Animated Diagonal White Glossy Light Streak (Sweeps Back & Forth) */}
+        <g className="icon-shine-sweep">
+          <path
+            d="M11 0 L24 0 L47 64 L33 64 Z"
+            fill="#FFFFFF"
+            opacity="0.48"
+            filter={`url(#${blurId})`}
+          />
+          <path
+            d="M14 0 L21 0 L44 64 L36 64 Z"
+            fill={`url(#${shineGradId})`}
+          />
+        </g>
 
         {/* Soft Top-Edge Specular Rim */}
         <path
@@ -206,6 +208,7 @@ export const YouTubeIcon: React.FC<IconProps> = ({ className = 'w-4 h-4', style 
 export const TelegramIcon: React.FC<IconProps> = ({ className = 'w-4 h-4', style }) => {
   const uid = useId().replace(/:/g, '');
   const bgGradId = `tg-bg-${uid}`;
+  const clipId = `tg-clip-${uid}`;
 
   return (
     <svg
@@ -216,14 +219,28 @@ export const TelegramIcon: React.FC<IconProps> = ({ className = 'w-4 h-4', style
       aria-hidden="true"
     >
       <defs>
+        <clipPath id={clipId}>
+          <circle cx="32" cy="32" r="29.5" />
+        </clipPath>
         <linearGradient id={bgGradId} x1="50%" y1="0%" x2="50%" y2="100%">
           <stop offset="0%" stopColor="#2AABEE" />
           <stop offset="100%" stopColor="#1B8ED1" />
         </linearGradient>
       </defs>
 
-      {/* Vibrant Telegram Circle */}
-      <circle cx="32" cy="32" r="29.5" fill={`url(#${bgGradId})`} />
+      <g clipPath={`url(#${clipId})`}>
+        {/* Vibrant Telegram Circle */}
+        <circle cx="32" cy="32" r="29.5" fill={`url(#${bgGradId})`} />
+
+        {/* Subtle Animated White Sheen Sweep */}
+        <g className="icon-shine-sweep">
+          <path
+            d="M14 0 L22 0 L44 64 L36 64 Z"
+            fill="#FFFFFF"
+            opacity="0.28"
+          />
+        </g>
+      </g>
 
       {/* Inner Fold Shadow & Crease */}
       <path
@@ -285,6 +302,15 @@ export const FacebookIcon: React.FC<IconProps> = ({ className = 'w-4 h-4', style
       <g clipPath={`url(#${clipId})`}>
         <rect x="0" y="0" width="64" height="64" fill={`url(#${baseGradId})`} />
         <rect x="0" y="0" width="64" height="64" fill={`url(#${sheenId})`} />
+
+        {/* Animated Diagonal White Glossy Light Streak */}
+        <g className="icon-shine-sweep">
+          <path
+            d="M14 0 L22 0 L44 64 L36 64 Z"
+            fill="#FFFFFF"
+            opacity="0.34"
+          />
+        </g>
 
         {/* Subtle Inner Gloss Rim */}
         <path
