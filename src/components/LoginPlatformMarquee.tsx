@@ -114,28 +114,28 @@ export const LoginPlatformMarquee: React.FC = () => {
   const marqueeItems = [...PLATFORMS, ...PLATFORMS, ...PLATFORMS];
 
   return (
-    <section className="w-full relative py-4 sm:py-6 overflow-hidden select-none">
+    <section className="w-full relative py-3 sm:py-6 overflow-hidden select-none touch-pan-y">
       {/* Subtle edge fade gradient masks for high-end polish */}
       <div
-        className="pointer-events-none absolute inset-y-0 left-0 w-8 sm:w-20 md:w-32 bg-gradient-to-r from-[#FAF7EE] via-[#FAF7EE]/90 to-transparent z-10"
+        className="pointer-events-none absolute inset-y-0 left-0 w-5 sm:w-20 md:w-32 bg-gradient-to-r from-[#FAF7EE] via-[#FAF7EE]/85 to-transparent z-10"
         aria-hidden="true"
       />
       <div
-        className="pointer-events-none absolute inset-y-0 right-0 w-8 sm:w-20 md:w-32 bg-gradient-to-l from-[#FAF7EE] via-[#FAF7EE]/90 to-transparent z-10"
+        className="pointer-events-none absolute inset-y-0 right-0 w-5 sm:w-20 md:w-32 bg-gradient-to-l from-[#FAF7EE] via-[#FAF7EE]/85 to-transparent z-10"
         aria-hidden="true"
       />
 
-      {/* Marquee Track Container with pause on hover & no scrollbars */}
+      {/* Marquee Track Container with smooth GPU compositing */}
       <div className="w-full overflow-hidden no-scrollbar">
-        <div className="flex w-max items-center animate-platform-marquee hover:[animation-play-state:paused] space-x-3 sm:space-x-4 px-2">
+        <div className="flex w-max items-center animate-platform-marquee hover:[animation-play-state:paused] active:[animation-play-state:paused] space-x-2.5 sm:space-x-4 px-2">
           {marqueeItems.map((platform, idx) => (
             <div
               key={`${platform.id}-${idx}`}
-              className="inline-flex items-center space-x-3 px-4 py-2 sm:px-4.5 sm:py-2.5 rounded-full bg-[#FFFDF9]/95 backdrop-blur-sm border border-[#EAE3D2] shadow-[0_3px_12px_-2px_rgba(0,0,0,0.04)] hover:border-red-300 hover:shadow-md transition-all duration-200 cursor-default flex-shrink-0 group"
+              className="inline-flex items-center space-x-2 sm:space-x-3 px-3 py-1.5 sm:px-4.5 sm:py-2.5 rounded-full bg-[#FFFDF9]/95 backdrop-blur-sm border border-[#EAE3D2] shadow-[0_3px_12px_-2px_rgba(0,0,0,0.04)] hover:border-red-300 hover:shadow-md transition-all duration-200 cursor-default flex-shrink-0 group"
             >
               {/* Platform Brand Icon */}
               <div
-                className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full ${platform.iconBg} flex items-center justify-center flex-shrink-0 transition-transform duration-200 group-hover:scale-105`}
+                className={`w-6 h-6 sm:w-8 sm:h-8 rounded-full ${platform.iconBg} flex items-center justify-center flex-shrink-0 transition-transform duration-200 group-hover:scale-105`}
               >
                 {platform.icon}
               </div>
@@ -146,7 +146,7 @@ export const LoginPlatformMarquee: React.FC = () => {
               </span>
 
               {/* Platform Count Badge */}
-              <span className="text-[11px] sm:text-xs font-bold text-stone-600 bg-[#F5F0E4] group-hover:bg-red-50 group-hover:text-red-600 transition-colors px-2.5 py-0.5 rounded-full font-mono">
+              <span className="text-[10px] sm:text-xs font-bold text-stone-600 bg-[#F5F0E4] group-hover:bg-red-50 group-hover:text-red-600 transition-colors px-2 py-0.5 sm:px-2.5 rounded-full font-mono">
                 {platform.count}
               </span>
             </div>

@@ -4766,7 +4766,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                   </div>
                   
                   {/* Presets Grid */}
-                  <div className="grid grid-cols-4 gap-1.5 mb-2.5">
+                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 mb-2.5">
                     {PRESET_ICONS.map((preset) => {
                       const isSelected = editingCategoryIcon === preset.id;
                       return (
@@ -4855,7 +4855,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                     </div>
                     
                     {/* Presets Grid */}
-                    <div className="grid grid-cols-4 gap-1.5 mb-2.5">
+                    <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 mb-2.5">
                       {PRESET_ICONS.map((preset) => {
                         const isSelected = newCategoryIcon === preset.id;
                         return (
@@ -5236,7 +5236,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                     </div>
                     
                     {/* Presets Grid */}
-                    <div className="grid grid-cols-4 sm:grid-cols-6 gap-1.5 mb-2.5">
+                    <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 mb-2.5">
                       {PRESET_ICONS.map((preset) => {
                         const isSelected = newService.icon === preset.id;
                         return (
@@ -6098,7 +6098,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                   </div>
                   
                   {/* Presets Grid */}
-                  <div className="grid grid-cols-4 sm:grid-cols-6 gap-1.5 mb-2.5">
+                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 mb-2.5">
                     {PRESET_ICONS.map((preset) => {
                       const isSelected = selectedServiceForEdit.icon === preset.id;
                       return (

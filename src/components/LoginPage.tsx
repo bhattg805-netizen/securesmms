@@ -1290,12 +1290,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                   />
                 </div>
 
-                <div className="flex gap-1.5 overflow-x-auto max-w-full pb-1 no-scrollbar self-start md:self-center">
+                <div className="flex gap-1.5 overflow-x-auto touch-scroll-x max-w-full pb-1 no-scrollbar self-start md:self-center">
                   {categories.map((cat, idx) => (
                     <button
                       key={idx}
                       onClick={() => setFilterCategory(cat)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer min-h-[38px] ${
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer min-h-[38px] ${
                         filterCategory === cat
                           ? 'bg-red-600 text-white shadow-sm'
                           : 'bg-white hover:bg-[#F5F0E4] text-stone-600 border border-[#EAE3D2]'

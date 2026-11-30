@@ -302,7 +302,7 @@ export const Homepage: React.FC<HomepageProps> = ({ onLogin, isLoggedIn, onGoToD
             />
           </div>
 
-          <div className="flex gap-2 overflow-x-auto py-1 max-w-full no-scrollbar">
+          <div className="flex gap-2 overflow-x-auto touch-scroll-x py-1 max-w-full no-scrollbar">
             {categories.map((cat, idx) => {
               const isActive = filterCategory === cat;
               return (
@@ -311,7 +311,7 @@ export const Homepage: React.FC<HomepageProps> = ({ onLogin, isLoggedIn, onGoToD
                   whileHover={{ scale: 1.04, y: -0.5 }}
                   whileTap={{ scale: 0.96 }}
                   onClick={() => setFilterCategory(cat)}
-                  className={`flex items-center space-x-1.5 px-4.5 py-2.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border relative ${
+                  className={`flex items-center space-x-1.5 px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all border relative ${
                     isActive
                       ? 'bg-blue-600 text-white border-blue-500 shadow-lg shadow-blue-500/25'
                       : 'bg-white/5 border-transparent hover:bg-white/10 text-gray-400 hover:text-white hover:border-white/10'

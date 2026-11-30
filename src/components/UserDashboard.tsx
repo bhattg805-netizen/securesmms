@@ -2180,7 +2180,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                   <label className={`block text-[11px] font-extrabold uppercase tracking-wider mb-2.5 ${isDarkMode ? 'text-gray-400' : 'text-stone-500'}`}>
                     Step 1: Choose Platform
                   </label>
-                  <div className="grid grid-cols-4 sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2.5">
+                  <div className="flex items-center gap-2 overflow-x-auto touch-scroll-x no-scrollbar snap-x snap-proximity py-1 -mx-1 px-1 sm:mx-0 sm:px-0 sm:py-0 sm:flex-wrap sm:overflow-visible">
                     {platforms.map((p) => {
                       const PIcon = p.icon;
                       const isSel = selectedPlatform === p.id;
@@ -2189,10 +2189,10 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                         <motion.button
                           key={p.id}
                           type="button"
-                          whileHover={{ scale: 1.05, y: -2 }}
-                          whileTap={{ scale: 0.95 }}
+                          whileHover={{ scale: 1.04, y: -1 }}
+                          whileTap={{ scale: 0.96 }}
                           onClick={() => handleSelectPlatform(p.id)}
-                          className={`relative px-1.5 py-2 sm:px-3.5 sm:py-2.5 rounded-xl text-[10.5px] sm:text-xs font-bold flex items-center justify-center sm:justify-start gap-1 sm:gap-2 transition-all cursor-pointer border overflow-hidden group select-none whitespace-nowrap shrink-0 min-h-[38px] sm:min-h-[42px] min-w-0 ${
+                          className={`relative snap-start px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer border overflow-hidden group select-none whitespace-nowrap shrink-0 min-h-[42px] ${
                             isSel
                               ? `${p.activeBg} border-white/20 text-white shadow-md shadow-red-600/20`
                               : isDarkMode
@@ -2208,22 +2208,22 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                             transition={{ duration: 0.6 }}
                           />
 
-                          {/* Animated Icon with subtle floating/pulse motion */}
+                          {/* Animated Icon */}
                           <motion.div
-                            animate={isSel ? { scale: [1, 1.25, 1], rotate: [0, -6, 6, 0] } : {}}
+                            animate={isSel ? { scale: [1, 1.18, 1], rotate: [0, -5, 5, 0] } : {}}
                             transition={{ duration: 1.8, repeat: isSel ? Infinity : 0, repeatDelay: 2 }}
                             className={`flex items-center justify-center shrink-0 ${isSel ? 'text-white' : p.iconColor}`}
                           >
-                            <PIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4 transition-transform group-hover:scale-115 group-hover:rotate-3" />
+                            <PIcon className="w-4 h-4 transition-transform group-hover:scale-110 group-hover:rotate-3" />
                           </motion.div>
-                          <span className="relative z-10 sm:hidden truncate">{mobileLabel}</span>
+                          <span className="relative z-10 sm:hidden">{mobileLabel}</span>
                           <span className="relative z-10 hidden sm:inline">{p.label}</span>
 
                           {/* Active glowing indicator spark */}
                           {isSel && (
                             <motion.span
-                              className="hidden sm:inline-block w-1.5 h-1.5 rounded-full bg-white ml-0.5 shadow-xs"
-                              animate={{ scale: [1, 1.5, 1], opacity: [0.7, 1, 0.7] }}
+                              className="inline-block w-1.5 h-1.5 rounded-full bg-white ml-0.5 shadow-xs"
+                              animate={{ scale: [1, 1.4, 1], opacity: [0.7, 1, 0.7] }}
                               transition={{ duration: 1.2, repeat: Infinity }}
                             />
                           )}
@@ -3181,7 +3181,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                     isDarkMode ? 'border-[#262626]' : 'border-gray-100'
                   }`}>
                     {/* Status Tabs */}
-                    <div className="flex items-center space-x-1.5 overflow-x-auto pb-1 scrollbar-none">
+                    <div className="flex items-center space-x-1.5 overflow-x-auto touch-scroll-x pb-1 scrollbar-none">
                       {[
                         { id: 'all', label: 'All', count: orderCounts.all },
                         { id: 'completed', label: 'Completed', count: orderCounts.completed, color: 'text-emerald-400' },
@@ -3193,7 +3193,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                         <button
                           key={tab.id}
                           onClick={() => setOrderStatusFilter(tab.id)}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition-all flex items-center space-x-1.5 cursor-pointer ${
+                          className={`px-3 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap shrink-0 transition-all flex items-center space-x-1.5 cursor-pointer ${
                             orderStatusFilter === tab.id
                               ? 'bg-[#FF3030] text-white shadow-md shadow-red-950/40'
                               : isDarkMode

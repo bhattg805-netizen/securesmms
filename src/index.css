@@ -768,10 +768,10 @@ body {
 /* Platform Marquee Animation */
 @keyframes platform-marquee-scroll {
   0% {
-    transform: translateX(0%);
+    transform: translate3d(0%, 0, 0);
   }
   100% {
-    transform: translateX(-33.333333%);
+    transform: translate3d(-33.333333%, 0, 0);
   }
 }
 
@@ -780,11 +780,13 @@ body {
   width: max-content;
   animation: platform-marquee-scroll 32s linear infinite;
   will-change: transform;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
 }
 
 @media (max-width: 640px) {
   .animate-platform-marquee {
-    animation-duration: 24s;
+    animation-duration: 26s;
   }
 }
 
@@ -881,14 +883,16 @@ body {
 /* ========================================================================= */
 @keyframes iconShineSweep {
   0%, 100% {
-    transform: translateX(-22px);
+    transform: translate3d(-22px, 0, 0);
   }
   50% {
-    transform: translateX(22px);
+    transform: translate3d(22px, 0, 0);
   }
 }
 
 .icon-shine-sweep {
   animation: iconShineSweep 2.6s ease-in-out infinite;
   will-change: transform;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
 }
