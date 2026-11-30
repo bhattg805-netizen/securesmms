@@ -2214,7 +2214,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                             transition={{ duration: 1.8, repeat: isSel ? Infinity : 0, repeatDelay: 2 }}
                             className={`flex items-center justify-center shrink-0 ${isSel ? 'text-white' : p.iconColor}`}
                           >
-                            <PIcon className="w-3 h-3 sm:w-3.5 sm:h-3.5 transition-transform group-hover:scale-115 group-hover:rotate-3" />
+                            <PIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4 transition-transform group-hover:scale-115 group-hover:rotate-3" />
                           </motion.div>
                           <span className="relative z-10 sm:hidden truncate">{mobileLabel}</span>
                           <span className="relative z-10 hidden sm:inline">{p.label}</span>

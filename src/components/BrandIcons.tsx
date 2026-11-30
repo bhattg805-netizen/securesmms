@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 
 interface IconProps {
   className?: string;
@@ -83,25 +83,107 @@ export const TwitterXIcon: React.FC<IconProps> = ({ className = 'w-4 h-4', style
 );
 
 /**
- * Authentic Instagram Logo
+ * Glossy 3D Squircle Instagram Logo
  */
-export const InstagramIcon: React.FC<IconProps> = ({ className = 'w-4 h-4', style }) => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-    style={style}
-    xmlns="http://www.w3.org/2000/svg"
-  >
-    <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
-    <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
-    <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" strokeWidth="2.5" />
-  </svg>
-);
+export const InstagramIcon: React.FC<IconProps> = ({ className = 'w-4 h-4', style }) => {
+  const uid = useId().replace(/:/g, '');
+  const clipId = `ig-clip-${uid}`;
+  const baseGradId = `ig-base-${uid}`;
+  const warmGlowId = `ig-warm-${uid}`;
+  const shineGradId = `ig-shine-${uid}`;
+  const blurId = `ig-blur-${uid}`;
+  const shadowId = `ig-shadow-${uid}`;
+  const squircle = 'M32 3 C51 3 61 9 61 32 C61 55 51 61 32 61 C13 61 3 55 3 32 C3 9 13 3 32 3 Z';
+
+  return (
+    <svg
+      viewBox="0 0 64 64"
+      className={className}
+      style={style}
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      <defs>
+        <clipPath id={clipId}>
+          <path d={squircle} />
+        </clipPath>
+        <linearGradient id={baseGradId} x1="15%" y1="0%" x2="88%" y2="100%">
+          <stop offset="0%" stopColor="#7C3AED" />
+          <stop offset="32%" stopColor="#C026D3" />
+          <stop offset="68%" stopColor="#E1306C" />
+          <stop offset="100%" stopColor="#FD1D1D" />
+        </linearGradient>
+        <radialGradient id={warmGlowId} cx="20%" cy="88%" r="72%">
+          <stop offset="0%" stopColor="#FFE14D" />
+          <stop offset="38%" stopColor="#FF7A28" />
+          <stop offset="72%" stopColor="#E1306C" stopOpacity="0.25" />
+          <stop offset="100%" stopColor="#E1306C" stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id={shineGradId} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.95" />
+          <stop offset="50%" stopColor="#FFFFFF" stopOpacity="0.88" />
+          <stop offset="100%" stopColor="#FFF7ED" stopOpacity="0.35" />
+        </linearGradient>
+        <filter id={blurId} x="-25%" y="-25%" width="150%" height="150%">
+          <feGaussianBlur stdDeviation="2.1" />
+        </filter>
+        <filter id={shadowId} x="-15%" y="-15%" width="130%" height="130%">
+          <feDropShadow dx="0" dy="1.4" stdDeviation="1.2" floodColor="#4A0424" floodOpacity="0.38" />
+        </filter>
+      </defs>
+
+      <g clipPath={`url(#${clipId})`}>
+        {/* Vibrant Instagram Base */}
+        <rect x="0" y="0" width="64" height="64" fill={`url(#${baseGradId})`} />
+        <rect x="0" y="0" width="64" height="64" fill={`url(#${warmGlowId})`} />
+
+        {/* Signature Diagonal White Glossy Light Streak */}
+        <path
+          d="M6 12 L15 2 L42 62 L31 63 Z"
+          fill="#FFFFFF"
+          opacity="0.48"
+          filter={`url(#${blurId})`}
+        />
+        <path
+          d="M9 10 L14 5 L39 61 L33 62 Z"
+          fill={`url(#${shineGradId})`}
+        />
+
+        {/* Soft Top-Edge Specular Rim */}
+        <path
+          d={squircle}
+          fill="none"
+          stroke="#FFFFFF"
+          strokeOpacity="0.32"
+          strokeWidth="2.2"
+        />
+      </g>
+
+      {/* Crisp White Instagram Camera Glyph */}
+      <g filter={`url(#${shadowId})`}>
+        <rect
+          x="16.5"
+          y="16.5"
+          width="31"
+          height="31"
+          rx="9"
+          fill="none"
+          stroke="#FFFFFF"
+          strokeWidth="4.3"
+        />
+        <circle
+          cx="32"
+          cy="32"
+          r="7.4"
+          fill="none"
+          stroke="#FFFFFF"
+          strokeWidth="4.3"
+        />
+        <circle cx="40.6" cy="23.4" r="2.3" fill="#FFFFFF" />
+      </g>
+    </svg>
+  );
+};
 
 /**
  * Authentic YouTube Logo
@@ -119,34 +201,110 @@ export const YouTubeIcon: React.FC<IconProps> = ({ className = 'w-4 h-4', style 
 );
 
 /**
- * Authentic Telegram Logo
+ * Classic Blue Circular Telegram Logo
  */
-export const TelegramIcon: React.FC<IconProps> = ({ className = 'w-4 h-4', style }) => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="currentColor"
-    className={className}
-    style={style}
-    xmlns="http://www.w3.org/2000/svg"
-  >
-    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 0 0-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.75-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z" />
-  </svg>
-);
+export const TelegramIcon: React.FC<IconProps> = ({ className = 'w-4 h-4', style }) => {
+  const uid = useId().replace(/:/g, '');
+  const bgGradId = `tg-bg-${uid}`;
+
+  return (
+    <svg
+      viewBox="0 0 64 64"
+      className={className}
+      style={style}
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id={bgGradId} x1="50%" y1="0%" x2="50%" y2="100%">
+          <stop offset="0%" stopColor="#2AABEE" />
+          <stop offset="100%" stopColor="#1B8ED1" />
+        </linearGradient>
+      </defs>
+
+      {/* Vibrant Telegram Circle */}
+      <circle cx="32" cy="32" r="29.5" fill={`url(#${bgGradId})`} />
+
+      {/* Inner Fold Shadow & Crease */}
+      <path
+        d="M25.8 36.8 L27.3 45.2 C27.8 45.2 28.2 44.9 28.8 44.3 L33.1 40.2 L42.5 47.1 C44.2 48.0 45.4 47.5 45.8 45.5 L51.4 19.1 C52.0 16.7 50.5 15.6 48.9 16.2 L15.9 29.0 C13.7 29.9 13.7 31.1 15.5 31.7 L23.9 34.3 L43.5 22.0 C44.4 21.4 45.3 21.7 44.6 22.4 L25.8 36.8 Z"
+        fill="#FFFFFF"
+      />
+      {/* Paper Plane Underfold Detail */}
+      <path
+        d="M25.8 36.8 L27.3 45.2 C27.8 45.2 28.2 44.9 28.8 44.3 L33.1 40.2 L28.2 36.6 Z"
+        fill="#B6DCF4"
+      />
+      <path
+        d="M23.9 34.3 L43.5 22.0 C44.4 21.4 45.3 21.7 44.6 22.4 L28.2 36.6 L27.3 45.2 L25.8 36.8 Z"
+        fill="#D6ECFA"
+        opacity="0.72"
+      />
+    </svg>
+  );
+};
 
 /**
- * Authentic Facebook Logo
+ * Glossy 3D Squircle Facebook Logo
  */
-export const FacebookIcon: React.FC<IconProps> = ({ className = 'w-4 h-4', style }) => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="currentColor"
-    className={className}
-    style={style}
-    xmlns="http://www.w3.org/2000/svg"
-  >
-    <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
-  </svg>
-);
+export const FacebookIcon: React.FC<IconProps> = ({ className = 'w-4 h-4', style }) => {
+  const uid = useId().replace(/:/g, '');
+  const clipId = `fb-clip-${uid}`;
+  const baseGradId = `fb-base-${uid}`;
+  const sheenId = `fb-sheen-${uid}`;
+  const shadowId = `fb-shadow-${uid}`;
+  const squircle = 'M32 3 C51 3 61 9 61 32 C61 55 51 61 32 61 C13 61 3 55 3 32 C3 9 13 3 32 3 Z';
+
+  return (
+    <svg
+      viewBox="0 0 64 64"
+      className={className}
+      style={style}
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      <defs>
+        <clipPath id={clipId}>
+          <path d={squircle} />
+        </clipPath>
+        <linearGradient id={baseGradId} x1="12%" y1="6%" x2="88%" y2="96%">
+          <stop offset="0%" stopColor="#1DE0FF" />
+          <stop offset="38%" stopColor="#0C9BFF" />
+          <stop offset="100%" stopColor="#0052E0" />
+        </linearGradient>
+        <radialGradient id={sheenId} cx="24%" cy="18%" r="58%">
+          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.62" />
+          <stop offset="45%" stopColor="#A5F3FC" stopOpacity="0.22" />
+          <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+        </radialGradient>
+        <filter id={shadowId} x="-15%" y="-15%" width="130%" height="130%">
+          <feDropShadow dx="0" dy="1.5" stdDeviation="1.4" floodColor="#002366" floodOpacity="0.38" />
+        </filter>
+      </defs>
+
+      <g clipPath={`url(#${clipId})`}>
+        <rect x="0" y="0" width="64" height="64" fill={`url(#${baseGradId})`} />
+        <rect x="0" y="0" width="64" height="64" fill={`url(#${sheenId})`} />
+
+        {/* Subtle Inner Gloss Rim */}
+        <path
+          d={squircle}
+          fill="none"
+          stroke="#FFFFFF"
+          strokeOpacity="0.28"
+          strokeWidth="2.2"
+        />
+
+        {/* Bold White 'f' Anchored Seamlessly to Bottom Edge */}
+        <path
+          filter={`url(#${shadowId})`}
+          fill="#FFFFFF"
+          d="M44.6 40.6 L46.2 30.8 H36.9 V24.5 C36.9 21.8 38.2 19.2 42.4 19.2 H46.7 V10.8 C46.7 10.8 42.8 10.1 39.1 10.1 C31.3 10.1 26.2 14.8 26.2 23.3 V30.8 H17.6 V40.6 H26.2 V62.5 H36.9 V40.6 H44.6 Z"
+        />
+      </g>
+    </svg>
+  );
+};
 
 /**
  * Authentic WhatsApp Logo
