@@ -265,10 +265,14 @@ export type PaytmTransactionStatus = 'pending' | 'confirming' | 'completed' | 'e
 export interface PaytmGatewayConfig {
   enabled: boolean;
   configured: boolean;
+  mode?: 'gateway' | 'qr_utr';
   env: 'production' | 'staging';
   title: string;
   minDepositInr: number;
   instructions: string;
+  vpa?: string | null;
+  merchantName?: string | null;
+  customQrUrl?: string | null;
 }
 
 export interface PaytmTransaction {
@@ -297,11 +301,14 @@ export interface PaytmTransaction {
 }
 
 export interface AdminPaytmStatus {
+  mode?: 'gateway' | 'qr_utr';
   env: 'production' | 'staging';
   website: string;
   configured: boolean;
   midConfigured: boolean;
   keyConfigured: boolean;
+  vpa?: string;
+  merchantId?: string;
   webhookUrl: string;
   callbackUrl: string;
 }

@@ -39,6 +39,7 @@ import {
 import {
   resolvePaytmCredentials,
   createPaytmOrder,
+  createPaytmQrCode,
   fetchPaytmOrderStatus,
   verifyPaytmWebhookOrCallback,
 } from './paytmPayment';
@@ -4484,6 +4485,16 @@ router.patch('/admin/payments/:id/status', requireAdmin, async (req: AuthRequest
 
     await db.update(payments).set({ status: normalizedStatus }).where(eq(payments.id, paymentId));
 
+    await db
+      .update(paytmTransactions)
+      .set({
+        status: normalizedStatus,
+        credited: normalizedStatus === 'completed' ? 1 : 0,
+        updatedAt: new Date(),
+      })
+      .where(eq(paytmTransactions.paymentId, paymentId))
+      .catch(() => {});
+
     await logActivity(
       req.user?.id || null,
       'Update Payment Status',
@@ -4529,6 +4540,16 @@ router.post('/admin/payments/:id/approve', requireAdmin, async (req: AuthRequest
 
     await db.update(users).set({ balance: newBal }).where(eq(users.id, targetPayment.userId));
     await db.update(payments).set({ status: 'completed' }).where(eq(payments.id, paymentId));
+    await db
+      .update(paytmTransactions)
+      .set({
+        status: 'completed',
+        credited: 1,
+        respMsg: 'Approved by Admin',
+        updatedAt: new Date(),
+      })
+      .where(eq(paytmTransactions.paymentId, paymentId))
+      .catch(() => {});
 
     try {
       await syncUserBalanceToSupabase(targetPayment.userId, newBal);
@@ -4585,6 +4606,15 @@ router.post('/admin/payments/:id/reject', requireAdmin, async (req: AuthRequest,
     }
 
     await db.update(payments).set({ status: 'failed' }).where(eq(payments.id, paymentId));
+    await db
+      .update(paytmTransactions)
+      .set({
+        status: 'failed',
+        respMsg: 'Rejected by Admin',
+        updatedAt: new Date(),
+      })
+      .where(eq(paytmTransactions.paymentId, paymentId))
+      .catch(() => {});
 
     await logActivity(
       req.user?.id || null,
@@ -5603,19 +5633,29 @@ async function creditPaytmTransactionOnce(params: {
   return txResult;
 }
 
-// 1. User: Get Paytm Gateway Config (Safe, Never Exposes Secrets)
+// 1. User: Get Paytm Gateway Config (Supports both Official Gateway & Paytm QR + UTR mode)
 router.get('/user/paytm/config', requireAuth, async (req: AuthRequest, res) => {
   try {
     const settingsMap = await getSettingsMap();
     const creds = resolvePaytmCredentials();
     const cfg = getPaytmGatewaySettings(settingsMap);
+    const vpa = (settingsMap['paytmVpa'] || '').trim();
+    const merchantName = (settingsMap['paytmMerchantName'] || 'YouthSMM Paytm').trim();
+    const customQrUrl = (settingsMap['paytmQrUrl'] || '').trim();
+    const mode: 'gateway' | 'qr_utr' = creds.configured ? 'gateway' : 'qr_utr';
+    const configured = creds.configured || Boolean(vpa || customQrUrl);
+
     res.json({
       enabled: cfg.enabled,
-      configured: creds.configured,
+      configured,
+      mode,
       env: creds.env,
       title: cfg.title,
       minDepositInr: cfg.minDepositInr,
       instructions: cfg.instructions,
+      vpa: vpa || null,
+      merchantName,
+      customQrUrl: customQrUrl || null,
     });
   } catch (error) {
     console.error('Error loading Paytm config:', error);
@@ -5623,7 +5663,7 @@ router.get('/user/paytm/config', requireAuth, async (req: AuthRequest, res) => {
   }
 });
 
-// 2. User: Create Official Paytm Transaction Order
+// 2. User: Create Paytm Transaction Order (Official Gateway OR Paytm Dynamic UPI QR + UTR)
 router.post('/user/paytm/create-order', requireAuth, async (req: AuthRequest, res) => {
   try {
     if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
@@ -5632,14 +5672,6 @@ router.post('/user/paytm/create-order', requireAuth, async (req: AuthRequest, re
     const cfg = getPaytmGatewaySettings(settingsMap);
     if (!cfg.enabled) {
       return res.status(403).json({ error: 'Paytm Payment gateway is currently disabled by administrator.' });
-    }
-
-    const creds = resolvePaytmCredentials();
-    if (!creds.configured) {
-      return res.status(503).json({
-        error: 'Paytm merchant credentials (PAYTM_MID / PAYTM_MERCHANT_KEY) are not configured on the server yet.',
-        missingCredentials: true,
-      });
     }
 
     const rawAmount = parseFloat(req.body?.amount);
@@ -5651,50 +5683,214 @@ router.post('/user/paytm/create-order', requireAuth, async (req: AuthRequest, re
 
     const amountInr = Number(rawAmount.toFixed(2));
     const orderId = `PTM-${req.user.id}-${Date.now()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
-    const origin = getPublicPaytmBaseOrigin(req, settingsMap);
-    const callbackUrl = `${origin}/api/paytm/callback`;
+    const creds = resolvePaytmCredentials();
+    const vpa = (settingsMap['paytmVpa'] || '').trim();
+    const merchantName = (settingsMap['paytmMerchantName'] || 'YouthSMM Paytm').trim();
+    const customQrUrl = (settingsMap['paytmQrUrl'] || '').trim();
 
-    const orderRes = await createPaytmOrder({
-      orderId,
-      userId: req.user.id,
-      amountInr,
-      callbackUrl,
-      userEmail: req.user.email,
-      vpaFallback: settingsMap['paytmVpa'] || null,
-      merchantName: settingsMap['paytmMerchantName'] || 'YouthSMM',
-    });
+    if (creds.configured) {
+      const origin = getPublicPaytmBaseOrigin(req, settingsMap);
+      const callbackUrl = `${origin}/api/paytm/callback`;
 
+      const orderRes = await createPaytmOrder({
+        orderId,
+        userId: req.user.id,
+        amountInr,
+        callbackUrl,
+        userEmail: req.user.email,
+        vpaFallback: vpa || null,
+        merchantName,
+      });
+
+      const [created] = await db
+        .insert(paytmTransactions)
+        .values({
+          userId: req.user.id,
+          orderId,
+          mid: orderRes.mid,
+          amount: amountInr,
+          currency: 'INR',
+          txnToken: orderRes.txnToken,
+          paymentUrl: orderRes.paymentUrl,
+          qrCodeData: orderRes.qrCodeData,
+          status: orderRes.status,
+          credited: 0,
+          expiresAt: orderRes.expiresAt,
+        })
+        .returning();
+
+      await logActivity(
+        req.user.id,
+        'Paytm Order Created',
+        `Created Paytm payment order ${orderId} for ₹${amountInr.toFixed(2)}.`,
+        req.ip
+      );
+
+      return res.status(201).json({
+        success: true,
+        mode: 'gateway',
+        transaction: created,
+      });
+    }
+
+    // Paytm Business QR + UTR Mode (Works with VPA / MID / Custom QR without Merchant Key)
+    if (!vpa && !customQrUrl) {
+      return res.status(503).json({
+        error: 'Paytm UPI ID (VPA) or QR Code is not configured in Admin Panel yet.',
+        missingCredentials: true,
+      });
+    }
+
+    const configuredMid = (settingsMap['paytmMerchantId'] || process.env.PAYTM_MID || vpa || 'PAYTM_QR').trim();
+    let upiPayload = '';
+    let qrCodeData: string | null = customQrUrl || null;
+
+    if (vpa) {
+      const generated = await createPaytmQrCode({
+        vpa,
+        merchantName,
+        amountInr,
+        orderId,
+      });
+      upiPayload = generated.upiPayload;
+      qrCodeData = generated.qrCodeData || qrCodeData;
+    }
+
+    const expiresAt = new Date(Date.now() + 30 * 60 * 1000);
     const [created] = await db
       .insert(paytmTransactions)
       .values({
         userId: req.user.id,
         orderId,
-        mid: orderRes.mid,
+        mid: configuredMid,
         amount: amountInr,
         currency: 'INR',
-        txnToken: orderRes.txnToken,
-        paymentUrl: orderRes.paymentUrl,
-        qrCodeData: orderRes.qrCodeData,
-        status: orderRes.status,
+        txnToken: null,
+        paymentMode: 'PAYTM_UPI_QR',
+        paymentUrl: upiPayload || null,
+        qrCodeData,
+        status: 'pending',
         credited: 0,
-        expiresAt: orderRes.expiresAt,
+        expiresAt,
       })
       .returning();
 
     await logActivity(
       req.user.id,
-      'Paytm Order Created',
-      `Created Paytm payment order ${orderId} for ₹${amountInr.toFixed(2)}.`,
+      'Paytm QR Order Created',
+      `Created Paytm QR + UTR order ${orderId} for ₹${amountInr.toFixed(2)}.`,
       req.ip
     );
 
     res.status(201).json({
       success: true,
+      mode: 'qr_utr',
+      vpa: vpa || null,
+      merchantName,
+      customQrUrl: customQrUrl || null,
       transaction: created,
     });
   } catch (error: any) {
     console.error('Error creating Paytm order:', error);
     res.status(502).json({ error: error?.message || 'Failed to initiate Paytm payment order.' });
+  }
+});
+
+// 2b. User: Submit 12-Digit Paytm UPI Ref / UTR for Paytm QR Order Verification
+router.post('/user/paytm/submit-utr', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
+
+    const orderId = String(req.body?.orderId || '').trim();
+    const cleanUtr = String(req.body?.utr || '').trim().replace(/\D/g, '');
+
+    if (!orderId) {
+      return res.status(400).json({ error: 'Paytm Order ID is required.' });
+    }
+    if (!/^\d{12}$/.test(cleanUtr)) {
+      return res.status(400).json({ error: 'Invalid Paytm UPI Ref / UTR. Please enter exactly 12 numeric digits.' });
+    }
+
+    const isRepeated = /^(\d)\1{11}$/.test(cleanUtr);
+    const isSequential = '01234567890123456789'.includes(cleanUtr) || '98765432109876543210'.includes(cleanUtr);
+    if (isRepeated || isSequential) {
+      return res.status(400).json({ error: 'Invalid UTR: Fake or sequential test digits are not allowed.' });
+    }
+
+    const [txRecord] = await db
+      .select()
+      .from(paytmTransactions)
+      .where(and(eq(paytmTransactions.orderId, orderId), eq(paytmTransactions.userId, req.user.id)))
+      .limit(1);
+
+    if (!txRecord) {
+      return res.status(404).json({ error: 'Paytm QR order not found.' });
+    }
+    if (txRecord.credited === 1 || txRecord.status === 'completed') {
+      return res.status(400).json({ error: 'This Paytm order is already completed and credited.' });
+    }
+
+    // Check duplicate UTR across payments and paytmTransactions
+    const dupPayment = await db
+      .select()
+      .from(payments)
+      .where(eq(payments.transactionId, cleanUtr))
+      .limit(1);
+    if (dupPayment.length > 0) {
+      return res.status(400).json({ error: 'This 12-digit UTR / UPI Ref number has already been submitted.' });
+    }
+
+    const dupPaytm = await db
+      .select()
+      .from(paytmTransactions)
+      .where(eq(paytmTransactions.bankTxnId, cleanUtr))
+      .limit(1);
+    if (dupPaytm.length > 0) {
+      return res.status(400).json({ error: 'This 12-digit Paytm UTR has already been used on another order.' });
+    }
+
+    // Record in main payments ledger as 'pending' so Admin can verify in Paytm Business App & 1-click Approve
+    const [createdPayment] = await db
+      .insert(payments)
+      .values({
+        userId: req.user.id,
+        amount: txRecord.amount,
+        paymentMethod: 'Paytm QR (UTR)',
+        transactionId: cleanUtr,
+        status: 'pending',
+      })
+      .returning();
+
+    const [updatedTx] = await db
+      .update(paytmTransactions)
+      .set({
+        paymentId: createdPayment?.id || txRecord.paymentId,
+        bankTxnId: cleanUtr,
+        paytmTxnId: cleanUtr,
+        paymentMode: 'PAYTM_UPI_QR',
+        status: 'confirming',
+        respMsg: 'UTR submitted — awaiting verification',
+        updatedAt: new Date(),
+      })
+      .where(and(eq(paytmTransactions.id, txRecord.id), eq(paytmTransactions.credited, 0)))
+      .returning();
+
+    await logActivity(
+      req.user.id,
+      'Paytm QR UTR Submitted',
+      `Submitted 12-digit UTR ${cleanUtr} for Paytm order ${txRecord.orderId} (₹${Number(txRecord.amount).toFixed(2)}).`,
+      req.ip
+    );
+
+    res.status(200).json({
+      success: true,
+      status: 'confirming',
+      transaction: updatedTx || { ...txRecord, bankTxnId: cleanUtr, status: 'confirming' },
+      message: `Paytm UTR #${cleanUtr} submit ho gaya hai! Verification aur approval ke baad ₹${Number(txRecord.amount).toFixed(2)} aapke wallet me credit ho jayenge.`,
+    });
+  } catch (error) {
+    console.error('Paytm submit UTR error:', error);
+    res.status(500).json({ error: 'Failed to submit Paytm UTR. Please try again.' });
   }
 });
 
@@ -5962,12 +6158,17 @@ router.get('/admin/paytm/status', requireAdmin, async (req: AuthRequest, res) =>
     const settingsMap = await getSettingsMap();
     const creds = resolvePaytmCredentials();
     const origin = getPublicPaytmBaseOrigin(req, settingsMap);
+    const vpa = (settingsMap['paytmVpa'] || '').trim();
+    const merchantId = (settingsMap['paytmMerchantId'] || creds.mid || '').trim();
     res.json({
+      mode: creds.configured ? 'gateway' : 'qr_utr',
       env: creds.env,
       website: creds.website,
-      configured: creds.configured,
-      midConfigured: creds.midConfigured,
+      configured: creds.configured || Boolean(vpa || settingsMap['paytmQrUrl']),
+      midConfigured: creds.midConfigured || Boolean(merchantId),
       keyConfigured: creds.keyConfigured,
+      vpa,
+      merchantId,
       webhookUrl: `${origin}/api/webhooks/paytm`,
       callbackUrl: `${origin}/api/paytm/callback`,
     });

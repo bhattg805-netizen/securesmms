@@ -863,6 +863,34 @@ export const PaymentSettingsManager: React.FC<PaymentSettingsManagerProps> = ({
                   </div>
                 </div>
 
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wide mb-1.5">
+                      Paytm Merchant MID (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={panelSettings.paytmMerchantId || ''}
+                      onChange={e => setPanelSettings({ ...panelSettings, paytmMerchantId: e.target.value })}
+                      placeholder="Enter Paytm Business MID"
+                      className={`w-full px-4 py-2.5 rounded-xl font-mono text-xs focus:outline-none transition-colors ${inputBg}`}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wide mb-1.5">
+                      Custom Paytm QR Image URL (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={panelSettings.paytmQrUrl || ''}
+                      onChange={e => setPanelSettings({ ...panelSettings, paytmQrUrl: e.target.value })}
+                      placeholder="https://example.com/paytm-qr.png"
+                      className={`w-full px-4 py-2.5 rounded-xl font-mono text-xs focus:outline-none transition-colors ${inputBg}`}
+                    />
+                  </div>
+                </div>
+
                 <div>
                   <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wide mb-1.5">
                     Checkout Instructions
@@ -871,7 +899,7 @@ export const PaymentSettingsManager: React.FC<PaymentSettingsManagerProps> = ({
                     rows={2}
                     value={
                       panelSettings.paytmInstructions ||
-                      'Pay securely using Paytm App, Paytm UPI, Wallet, Card, or NetBanking. Your YouthSMM wallet credits automatically once Paytm confirms the transaction.'
+                      'Scan the Paytm QR or open Paytm App to pay, then submit your 12-digit Paytm UPI Ref / UTR number for verification.'
                     }
                     onChange={e => setPanelSettings({ ...panelSettings, paytmInstructions: e.target.value })}
                     className={`w-full px-3.5 py-2.5 rounded-xl border text-xs focus:outline-none ${inputBg}`}
@@ -892,12 +920,12 @@ export const PaymentSettingsManager: React.FC<PaymentSettingsManagerProps> = ({
               </div>
             </div>
 
-            {/* Environment Security & Callback Status Column */}
+            {/* Mode Readiness & Callback Status Column */}
             <div className={`lg:col-span-5 ${cardBg} p-6 rounded-2xl border space-y-4 shadow-xs text-xs`}>
               <div className="flex items-center justify-between">
                 <h4 className="font-bold text-white text-sm flex items-center space-x-2">
                   <Server className="w-4 h-4 text-blue-400" />
-                  <span>Paytm Server Credentials</span>
+                  <span>Paytm Mode & Status</span>
                 </h4>
                 <button
                   type="button"
@@ -910,21 +938,28 @@ export const PaymentSettingsManager: React.FC<PaymentSettingsManagerProps> = ({
               </div>
 
               <p className="text-[11px] text-gray-400">
-                Set <code className="text-blue-400">PAYTM_MID</code> and <code className="text-blue-400">PAYTM_MERCHANT_KEY</code> strictly in Vercel / server environment variables. Secrets are never exposed to the browser.
+                Works out-of-the-box in <strong>Paytm QR + 12-Digit UTR</strong> mode using your Paytm UPI ID (VPA) or QR image — no Merchant Key needed! Add <code className="text-blue-400">PAYTM_MID</code> &amp; <code className="text-blue-400">PAYTM_MERCHANT_KEY</code> in ENV anytime to switch to automatic gateway checkout.
               </p>
 
               <div className="space-y-2">
                 <div className={`p-3 rounded-xl border flex items-center justify-between ${innerBoxBg}`}>
-                  <span className="text-gray-400 font-semibold">Environment Mode</span>
+                  <span className="text-gray-400 font-semibold">Active Mode</span>
                   <span className="font-mono font-black text-blue-400 uppercase">
-                    {paytmAdminStatus?.env || 'production'} ({paytmAdminStatus?.website || 'DEFAULT'})
+                    {paytmAdminStatus?.mode === 'gateway' ? 'Official Gateway (MID + Key)' : 'Paytm QR + UTR ✓'}
                   </span>
                 </div>
 
                 <div className={`p-3 rounded-xl border flex items-center justify-between ${innerBoxBg}`}>
-                  <span className="text-gray-400 font-semibold">PAYTM_MID Status</span>
-                  <span className={`font-bold ${paytmAdminStatus?.midConfigured ? 'text-emerald-400' : 'text-amber-400'}`}>
-                    {paytmAdminStatus?.midConfigured ? 'Configured ✓' : 'Missing in ENV'}
+                  <span className="text-gray-400 font-semibold">Paytm VPA / QR Status</span>
+                  <span className={`font-bold ${paytmAdminStatus?.configured ? 'text-emerald-400' : 'text-amber-400'}`}>
+                    {paytmAdminStatus?.configured ? 'Active & Ready ✓' : 'Add VPA or QR'}
+                  </span>
+                </div>
+
+                <div className={`p-3 rounded-xl border flex items-center justify-between ${innerBoxBg}`}>
+                  <span className="text-gray-400 font-semibold">Saved Merchant MID</span>
+                  <span className="font-mono font-bold text-blue-300">
+                    {paytmAdminStatus?.merchantId || panelSettings.paytmMerchantId || 'Not Set (Optional)'}
                   </span>
                 </div>
 

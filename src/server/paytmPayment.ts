@@ -206,6 +206,20 @@ async function generateQrDataUrl(payload: string | null): Promise<string | null>
   }
 }
 
+export async function createPaytmQrCode(params: {
+  vpa: string;
+  merchantName: string;
+  amountInr: number;
+  orderId: string;
+}): Promise<{ upiPayload: string; qrCodeData: string | null }> {
+  const cleanVpa = params.vpa.trim();
+  const cleanName = (params.merchantName || 'YouthSMM').trim();
+  const amtStr = Number(params.amountInr).toFixed(2);
+  const upiPayload = `upi://pay?pa=${encodeURIComponent(cleanVpa)}&pn=${encodeURIComponent(cleanName)}&am=${amtStr}&cu=INR&tr=${encodeURIComponent(params.orderId)}&tn=${encodeURIComponent(params.orderId)}`;
+  const qrCodeData = await generateQrDataUrl(upiPayload);
+  return { upiPayload, qrCodeData };
+}
+
 export async function createPaytmOrder(input: CreatePaytmOrderInput): Promise<CreatePaytmOrderResult> {
   const creds = resolvePaytmCredentials();
   if (!creds.configured) {
