@@ -2180,12 +2180,11 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                   <label className={`block text-[11px] font-extrabold uppercase tracking-wider mb-2.5 ${isDarkMode ? 'text-gray-400' : 'text-stone-500'}`}>
                     Step 1: Choose Platform
                   </label>
-                  {(() => {
-                    const splitIdx = Math.ceil(platforms.length / 2);
-                    const platformRows = [platforms.slice(0, splitIdx), platforms.slice(splitIdx)];
-                    const renderPlatformBtn = (p: (typeof platforms)[number]) => {
+                  <div className="grid grid-cols-4 gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
+                    {platforms.map((p) => {
                       const PIcon = p.icon;
                       const isSel = selectedPlatform === p.id;
+                      const mobileLabel = p.id === 'All' ? 'All' : p.id === 'Twitter' ? 'Twitter' : p.label;
                       return (
                         <motion.button
                           key={p.id}
@@ -2193,7 +2192,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                           whileHover={{ scale: 1.04, y: -1 }}
                           whileTap={{ scale: 0.96 }}
                           onClick={() => handleSelectPlatform(p.id)}
-                          className={`relative px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl text-xs font-bold flex items-center justify-center sm:justify-start gap-2 transition-all cursor-pointer border overflow-hidden group select-none whitespace-nowrap shrink-0 min-h-[42px] ${
+                          className={`relative px-1 py-2 sm:px-3.5 sm:py-2.5 rounded-xl text-[10px] sm:text-xs font-bold flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-1 sm:gap-2 transition-all cursor-pointer border overflow-hidden group select-none min-w-0 min-h-[52px] sm:min-h-[42px] ${
                             isSel
                               ? `${p.activeBg} border-white/20 text-white shadow-md shadow-red-600/20`
                               : isDarkMode
@@ -2211,38 +2210,27 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
 
                           {/* Animated Icon */}
                           <motion.div
-                            animate={isSel ? { scale: [1, 1.18, 1], rotate: [0, -5, 5, 0] } : {}}
+                            animate={isSel ? { scale: [1, 1.15, 1], rotate: [0, -5, 5, 0] } : {}}
                             transition={{ duration: 1.8, repeat: isSel ? Infinity : 0, repeatDelay: 2 }}
                             className={`flex items-center justify-center shrink-0 ${isSel ? 'text-white' : p.iconColor}`}
                           >
-                            <PIcon className="w-4 h-4 transition-transform group-hover:scale-110 group-hover:rotate-3" />
+                            <PIcon className="w-5 h-5 sm:w-4 sm:h-4 transition-transform group-hover:scale-110 group-hover:rotate-3" />
                           </motion.div>
-                          <span className="relative z-10">{p.label}</span>
+                          <span className="relative z-10 sm:hidden leading-tight whitespace-nowrap text-center">{mobileLabel}</span>
+                          <span className="relative z-10 hidden sm:inline whitespace-nowrap">{p.label}</span>
 
                           {/* Active glowing indicator spark */}
                           {isSel && (
                             <motion.span
-                              className="inline-block w-1.5 h-1.5 rounded-full bg-white ml-0.5 shadow-xs"
+                              className="absolute top-1.5 right-1.5 sm:static inline-block w-1.5 h-1.5 rounded-full bg-white sm:ml-0.5 shadow-xs"
                               animate={{ scale: [1, 1.4, 1], opacity: [0.7, 1, 0.7] }}
                               transition={{ duration: 1.2, repeat: Infinity }}
                             />
                           )}
                         </motion.button>
                       );
-                    };
-
-                    return (
-                      <div className="overflow-x-auto touch-scroll-x no-scrollbar -mx-1 px-1 py-0.5 sm:mx-0 sm:px-0 sm:py-0 sm:overflow-visible">
-                        <div className="flex flex-col gap-2 w-max sm:w-auto sm:flex-row sm:flex-wrap sm:gap-2.5">
-                          {platformRows.map((row, rowIdx) => (
-                            <div key={rowIdx} className="flex items-center gap-2 sm:contents">
-                              {row.map(renderPlatformBtn)}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    );
-                  })()}
+                    })}
+                  </div>
                 </div>
 
                 {/* Instant Provider Connection Confirmation Banner */}

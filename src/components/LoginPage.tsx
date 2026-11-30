@@ -402,7 +402,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
             {websiteLogo ? (
               <img src={websiteLogo} alt={websiteName || 'youthsmm'} className="h-7 sm:h-8 max-w-[130px] sm:max-w-[150px] object-contain" referrerPolicy="no-referrer" />
             ) : (
-              <AnimatedLogo size="md" showText={true} />
+              <AnimatedLogo size="md" showText={true} badgeText="Since 2022" />
             )}
           </a>
 

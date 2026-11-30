@@ -8,6 +8,7 @@ interface AnimatedLogoProps {
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
   showText?: boolean;
   theme?: 'dark' | 'light' | 'auto';
+  badgeText?: string;
 }
 
 export const AnimatedLogo: React.FC<AnimatedLogoProps> = ({
@@ -15,6 +16,7 @@ export const AnimatedLogo: React.FC<AnimatedLogoProps> = ({
   size = 'md',
   showText = true,
   theme = 'auto',
+  badgeText = 'SMM PANEL',
 }) => {
   const [logoImg, setLogoImg] = React.useState<string>('');
   const [siteName, setSiteName] = React.useState<string>('youthsmm');
@@ -242,7 +244,7 @@ export const AnimatedLogo: React.FC<AnimatedLogoProps> = ({
 
           <div className="flex items-center space-x-1 mt-0.5">
             <span className="text-[8px] font-black uppercase tracking-wider text-red-600 bg-red-500/10 border border-red-500/20 px-1.5 py-0.2 rounded font-mono">
-              SMM PANEL
+              {badgeText}
             </span>
           </div>
         </div>
