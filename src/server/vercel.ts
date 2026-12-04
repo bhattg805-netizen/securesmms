@@ -2,10 +2,14 @@ import "dotenv/config";
 import express from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
+import compression from "compression";
 
 import apiRouter from './api';
 
 const app = express();
+
+// Compress JSON/API payloads for faster mobile network delivery
+app.use(compression({ level: 6, threshold: 1024 }));
 
 // Enable CORS for all domains (Cross-origin frontends, Vercel, Custom Domains, etc.)
 app.use(cors({

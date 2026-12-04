@@ -246,11 +246,19 @@
     }
     </script>
 
-    <!-- Google Fonts Preload (Includes 800 weight for crisp headings without faux-bold) -->
+    <!-- Non-blocking Google Fonts Preload (Includes 800 weight for crisp headings without faux-bold) -->
     <link
-      rel="stylesheet"
+      rel="preload"
+      as="style"
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      onload="this.onload=null;this.rel='stylesheet'"
     />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      />
+    </noscript>
 
     <script src="https://accounts.google.com/gsi/client" async defer></script>
   </head>

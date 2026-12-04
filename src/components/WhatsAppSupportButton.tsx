@@ -23,9 +23,9 @@ export const WhatsAppSupportButton: React.FC<WhatsAppSupportButtonProps> = ({
       className="fixed bottom-20 md:bottom-6 left-3 sm:left-6 z-40 select-none"
     >
       <div className="relative group">
-        {/* Subtle breathing green glow */}
-        <div className="absolute -inset-1 rounded-full bg-[#25D366]/40 animate-ping opacity-60 pointer-events-none" />
-        <div className="absolute -inset-0.5 rounded-full bg-[#25D366]/30 blur-xs pointer-events-none" />
+        {/* Subtle breathing green glow (desktop only to preserve mobile battery & FPS) */}
+        <div className="hidden sm:block absolute -inset-1 rounded-full bg-[#25D366]/40 animate-ping opacity-60 pointer-events-none" />
+        <div className="hidden sm:block absolute -inset-0.5 rounded-full bg-[#25D366]/30 blur-xs pointer-events-none" />
 
         <motion.a
           href={whatsappUrl}

@@ -1,17 +1,5 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, lazy, Suspense } from 'react';
 import { motion } from 'motion/react';
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  PieChart,
-  Pie,
-  Cell,
-  Legend,
-} from 'recharts';
 import {
   Users,
   Coins,
@@ -79,9 +67,18 @@ import { User, Category, Service, Order, Ticket as TicketType, Coupon, Announcem
 import { AnimatedLogo } from './AnimatedLogo.tsx';
 import { PRESET_ICONS, getCategoryIcon } from '../lib/icons.tsx';
 import { getApiUrl } from '../lib/api.ts';
-import { BharatPePaymentsLedger } from './BharatPePaymentsLedger.tsx';
-import { PaymentSettingsManager } from './PaymentSettingsManager.tsx';
-import { PromoBannerManager } from './PromoBannerManager.tsx';
+const AdminAnalyticsCharts = lazy(() =>
+  import('./AdminAnalyticsCharts.tsx').then((m) => ({ default: m.AdminAnalyticsCharts }))
+);
+const BharatPePaymentsLedger = lazy(() =>
+  import('./BharatPePaymentsLedger.tsx').then((m) => ({ default: m.BharatPePaymentsLedger }))
+);
+const PaymentSettingsManager = lazy(() =>
+  import('./PaymentSettingsManager.tsx').then((m) => ({ default: m.PaymentSettingsManager }))
+);
+const PromoBannerManager = lazy(() =>
+  import('./PromoBannerManager.tsx').then((m) => ({ default: m.PromoBannerManager }))
+);
 
 interface AdminDashboardProps {
   token: string;
@@ -2875,7 +2872,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
   };
 
   // Recharts color variables
-  const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#a855f7', '#6366f1'];
+  // Analytics charts rendered via code-split AdminAnalyticsCharts
 
   // Filtering
   const filteredUsers = usersList.filter(u =>
@@ -2922,7 +2919,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
   };
 
   return (
-    <div className={`min-h-screen ${
+    <div className={`min-h-screen overflow-x-clip ${
       adminTheme === 'espresso'
         ? 'admin-panel-espresso bg-[#161311] text-[#f5f0eb]'
         : adminTheme === 'light'
@@ -2930,7 +2927,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
         : 'admin-panel-dark bg-[#0D0F12] text-gray-100'
     } flex flex-col md:flex-row font-sans transition-colors duration-200`}>
       {/* Mobile Top App Bar */}
-      <div className={`md:hidden flex items-center justify-between px-3.5 py-3 ${
+      <div className={`md:hidden flex items-center justify-between px-3 py-2.5 gap-2 ${
         adminTheme === 'espresso'
           ? 'bg-[#1a1512] border-b border-[#352b25] text-[#f5f0eb]'
           : adminTheme === 'light'
@@ -2941,7 +2938,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
           <button
             type="button"
             onClick={() => setMobileNavOpen(!mobileNavOpen)}
-            className={`p-1.5 sm:p-2 rounded-xl border transition-all active:scale-95 shrink-0 ${
+            className={`min-h-[40px] min-w-[40px] flex items-center justify-center p-2 rounded-xl border transition-all active:scale-95 shrink-0 ${
               adminTheme === 'espresso'
                 ? 'bg-[#211c19] border-[#352b25] text-[#f5f0eb] hover:bg-[#28221f]'
                 : adminTheme === 'light'
@@ -2966,7 +2963,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
           {/* Mobile Theme Cycle Button */}
           <button
             onClick={toggleAdminTheme}
-            className={`p-1.5 sm:p-2 rounded-xl border transition-all ${
+            className={`min-h-[40px] min-w-[40px] flex items-center justify-center p-2 rounded-xl border transition-all ${
               adminTheme === 'espresso'
                 ? 'bg-[#211c19] border-[#352b25] text-[#f5f0eb] hover:bg-[#28221f]'
                 : adminTheme === 'light'
@@ -2974,18 +2971,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                 : 'bg-[#191C22] border-[#272B33] text-gray-300 hover:text-white'
             }`}
             title={`Theme: ${adminTheme.toUpperCase()} (Click to toggle)`}
+            aria-label="Toggle admin theme"
           >
             {adminTheme === 'espresso' ? (
               <span className="text-xs">☕</span>
             ) : adminTheme === 'light' ? (
-              <Sun className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-500" />
+              <Sun className="w-4 h-4 text-amber-500" />
             ) : (
-              <Moon className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-purple-400" />
+              <Moon className="w-4 h-4 text-purple-400" />
             )}
           </button>
           <button
             onClick={onGoToUserView}
-            className="px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-bold text-[11px] sm:text-xs shadow-xs"
+            className="px-3 min-h-[38px] py-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-bold text-[11px] sm:text-xs shadow-xs"
           >
             User View
           </button>
@@ -3008,7 +3006,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
             : adminTheme === 'light'
             ? 'bg-[#f4f2f2] border-r border-gray-300/80 text-gray-800'
             : 'bg-[#15181E] border-r border-[#272B33] text-gray-200'
-        } flex flex-col p-6 space-y-6 flex-shrink-0 h-screen transition-transform duration-300 md:transform-none
+        } flex flex-col p-5 sm:p-6 pb-safe space-y-5 sm:space-y-6 flex-shrink-0 h-[100dvh] transition-transform duration-300 md:transform-none
         ${mobileNavOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full md:translate-x-0'}
       `}>
         <div className="flex items-center justify-between">
@@ -3021,13 +3019,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
           <button
             type="button"
             onClick={() => setMobileNavOpen(false)}
-            className={`md:hidden p-1.5 rounded-lg transition-colors ${
+            className={`md:hidden min-h-[40px] min-w-[40px] flex items-center justify-center p-1.5 rounded-lg transition-colors ${
               adminTheme === 'espresso'
                 ? 'text-gray-400 hover:text-white hover:bg-white/10'
                 : adminTheme === 'light'
                 ? 'text-gray-500 hover:text-gray-800 hover:bg-gray-200'
                 : 'text-gray-400 hover:text-white hover:bg-white/10'
             }`}
+            aria-label="Close navigation menu"
           >
             <X className="w-5 h-5" />
           </button>
@@ -3468,75 +3467,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
             </div>
 
             {/* Analytics Charts */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-8">
-              <div className="lg:col-span-2 min-w-0 glass-card p-4 sm:p-6 rounded-2xl border border-white/5 h-[270px] sm:h-[350px] flex flex-col">
-                <div className="flex items-center justify-between gap-2 flex-wrap mb-4 sm:mb-6">
-                  <h3 className="text-sm font-bold text-white">Financial Velocity</h3>
-                  <div className="flex items-center gap-3 text-xs">
-                    <span className="flex items-center gap-1.5 text-gray-400 font-mono">
-                      <span className="w-2 h-2 rounded-full bg-[#7c3aed]"></span> Lifetime
-                    </span>
-                    <span className="flex items-center gap-1.5 text-emerald-400 font-mono">
-                      <span className="w-2 h-2 rounded-full bg-emerald-400"></span> Today
-                    </span>
+            <Suspense
+              fallback={
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-8">
+                  <div className="lg:col-span-2 glass-card p-6 rounded-2xl border border-white/5 h-[260px] sm:h-[350px] flex items-center justify-center text-xs text-gray-400">
+                    Loading analytics charts...
+                  </div>
+                  <div className="glass-card p-6 rounded-2xl border border-white/5 h-[260px] sm:h-[350px] flex items-center justify-center text-xs text-gray-400">
+                    Loading breakdown...
                   </div>
                 </div>
-                <div className="flex-1 w-full min-w-0 min-h-0">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={[
-                      { name: 'Revenue', amount: stats.totalRevenue, fill: '#7c3aed' },
-                      { name: 'Deposits', amount: stats.totalDeposited, fill: '#6366f1' },
-                      { name: 'Today Rev', amount: stats.todayRevenue || 0, fill: '#10b981' },
-                      { name: 'Today Fund', amount: stats.todayDeposited || 0, fill: '#06b6d4' },
-                    ]}>
-                      <XAxis dataKey="name" stroke="#9ca3af" fontSize={11} />
-                      <YAxis stroke="#9ca3af" fontSize={11} />
-                      <Tooltip contentStyle={{ backgroundColor: '#111827', borderColor: '#1f2937' }} />
-                      <Bar dataKey="amount" radius={[4, 4, 0, 0]} barSize={36}>
-                        {[
-                          { fill: '#7c3aed' },
-                          { fill: '#6366f1' },
-                          { fill: '#10b981' },
-                          { fill: '#06b6d4' },
-                        ].map((entry, index) => (
-                          <Cell key={`bar-${index}`} fill={entry.fill} />
-                        ))}
-                      </Bar>
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              </div>
-
-              <div className="min-w-0 glass-card p-4 sm:p-6 rounded-2xl border border-white/5 h-[270px] sm:h-[350px] flex flex-col">
-                <h3 className="text-sm font-bold text-white mb-4 sm:mb-6">Order Status Breakdown</h3>
-                <div className="flex-1 w-full min-w-0 min-h-0">
-                  {stats.statusChart.length > 0 ? (
-                    <ResponsiveContainer width="100%" height="100%">
-                      <PieChart>
-                        <Pie
-                          data={stats.statusChart}
-                          dataKey="count"
-                          nameKey="status"
-                          cx="50%"
-                          cy="50%"
-                          innerRadius={55}
-                          outerRadius={75}
-                          paddingAngle={5}
-                        >
-                          {stats.statusChart.map((entry, index) => (
-                            <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                          ))}
-                        </Pie>
-                        <Tooltip contentStyle={{ backgroundColor: '#111827', borderColor: '#1f2937' }} />
-                        <Legend wrapperStyle={{ fontSize: '11px' }} />
-                      </PieChart>
-                    </ResponsiveContainer>
-                  ) : (
-                    <div className="flex items-center justify-center h-full text-gray-500 text-xs">No active orders.</div>
-                  )}
-                </div>
-              </div>
-            </div>
+              }
+            >
+              <AdminAnalyticsCharts
+                totalRevenue={stats.totalRevenue}
+                totalDeposited={stats.totalDeposited}
+                todayRevenue={stats.todayRevenue || 0}
+                todayDeposited={stats.todayDeposited || 0}
+                statusChart={stats.statusChart}
+              />
+            </Suspense>
           </div>
         )}
 
@@ -3544,30 +3494,34 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
         {/* TAB: BHARATPE PAYMENTS LEDGER */}
         {/* ===================================== */}
         {activeTab === 'payments' && (
-          <BharatPePaymentsLedger
-            token={token}
-            adminTheme={adminTheme}
-            formatCurrency={(val: number) => `₹${(Number(val) || 0).toFixed(2)}`}
-            showSuccess={showSuccess}
-            showError={showError}
-            onRefreshStats={fetchStats}
-            onOpenPaymentSettings={() => setActiveTab('payment-settings')}
-          />
+          <Suspense fallback={<div className="glass-card p-8 rounded-2xl text-center text-xs text-gray-400">Loading BharatPe Payments Ledger...</div>}>
+            <BharatPePaymentsLedger
+              token={token}
+              adminTheme={adminTheme}
+              formatCurrency={(val: number) => `₹${(Number(val) || 0).toFixed(2)}`}
+              showSuccess={showSuccess}
+              showError={showError}
+              onRefreshStats={fetchStats}
+              onOpenPaymentSettings={() => setActiveTab('payment-settings')}
+            />
+          </Suspense>
         )}
 
         {/* ===================================== */}
         {/* TAB: PAYMENT GATEWAY SETTINGS */}
         {/* ===================================== */}
         {activeTab === 'payment-settings' && (
-          <PaymentSettingsManager
-            token={token}
-            adminTheme={adminTheme}
-            panelSettings={panelSettings}
-            setPanelSettings={setPanelSettings}
-            showSuccess={showSuccess}
-            showError={showError}
-            onRefreshStats={fetchStats}
-          />
+          <Suspense fallback={<div className="glass-card p-8 rounded-2xl text-center text-xs text-gray-400">Loading Payment Settings...</div>}>
+            <PaymentSettingsManager
+              token={token}
+              adminTheme={adminTheme}
+              panelSettings={panelSettings}
+              setPanelSettings={setPanelSettings}
+              showSuccess={showSuccess}
+              showError={showError}
+              onRefreshStats={fetchStats}
+            />
+          </Suspense>
         )}
 
         {/* ===================================== */}
@@ -8561,13 +8515,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
 
               {/* Box 4: User Dashboard Promo Banners (Multi-Banner Carousel, Edit & Add New) */}
               <div className="lg:col-span-2">
-                <PromoBannerManager
-                  panelSettings={panelSettings}
-                  setPanelSettings={setPanelSettings}
-                  token={token}
-                  showSuccess={showSuccess}
-                  showError={showError}
-                />
+                <Suspense fallback={<div className="glass-card p-6 rounded-2xl text-xs text-gray-400">Loading Promo Banner Manager...</div>}>
+                  <PromoBannerManager
+                    panelSettings={panelSettings}
+                    setPanelSettings={setPanelSettings}
+                    token={token}
+                    showSuccess={showSuccess}
+                    showError={showError}
+                  />
+                </Suspense>
               </div>
 
               {/* Box 5: User Dashboard Greeting, Sidebar & XP Badges */}

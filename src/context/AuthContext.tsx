@@ -1,14 +1,21 @@
-import React, { createContext, useContext, useEffect, useState, useCallback, useTransition } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback, lazy, Suspense } from 'react';
 import { User as DbUser } from '../types.ts';
 import { getApiUrl } from '../lib/api.ts';
-import {
-  ClerkProvider,
-  useUser as useClerkUser,
-  useAuth as useClerkAuth,
-  useClerk,
-  useSignIn as useClerkSignIn,
-  useSignUp as useClerkSignUp,
-} from '@clerk/clerk-react';
+
+const LazyClerkAuthBridge = lazy(() => import('./ClerkAuthBridge.tsx'));
+
+export interface ClerkBridgeState {
+  isClerkActive: boolean;
+  isClerkLoaded: boolean;
+  isClerkSignedIn: boolean;
+  clerkUser: any;
+  getToken: (() => Promise<string | null>) | null;
+  signOut: (() => Promise<void>) | null;
+  signIn: any;
+  setActiveSignIn: any;
+  signUp: any;
+  setActiveSignUp: any;
+}
 
 export interface AuthContextType {
   firebaseUser: { uid: string; email?: string; displayName?: string } | null;
@@ -75,8 +82,16 @@ async function parseResponseData(res: Response): Promise<{ data: any; errorText?
   return { data: null, errorText: rawText.slice(0, 150) || 'Server error.' };
 }
 
-// Inner Auth Provider that connects with Clerk Hooks if Clerk is loaded
-const InnerAuthProvider: React.FC<{ children: React.ReactNode; isClerkActive: boolean }> = ({ children, isClerkActive }) => {
+export const InnerAuthProvider: React.FC<{ children: React.ReactNode; clerkBridge?: ClerkBridgeState }> = ({
+  children,
+  clerkBridge,
+}) => {
+  const isClerkActive = Boolean(clerkBridge?.isClerkActive);
+  const isClerkLoaded = Boolean(clerkBridge?.isClerkLoaded);
+  const isClerkSignedIn = Boolean(clerkBridge?.isClerkSignedIn);
+  const clerkUser = clerkBridge?.clerkUser ?? null;
+  const clerkGetToken = clerkBridge?.getToken ?? null;
+
   const [token, setToken] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
     return (
@@ -118,36 +133,14 @@ const InnerAuthProvider: React.FC<{ children: React.ReactNode; isClerkActive: bo
   });
   const [authError, setAuthError] = useState<any | null>(null);
 
-  // Optional Clerk hooks (only active when Clerk is loaded)
-  let clerkUser: any = null;
-  let isClerkLoaded = false;
-  let isClerkSignedIn = false;
-  let clerkGetToken: any = null;
-  let clerk: any = null;
-  let signInHook: any = null;
-  let signUpHook: any = null;
-
-  if (isClerkActive) {
-    try {
-      const clerkUserData = useClerkUser();
-      const clerkAuthData = useClerkAuth();
-      clerk = useClerk();
-      signInHook = useClerkSignIn();
-      signUpHook = useClerkSignUp();
-
-      clerkUser = clerkUserData.user;
-      isClerkLoaded = clerkUserData.isLoaded && clerkAuthData.isLoaded;
-      isClerkSignedIn = !!clerkAuthData.isSignedIn;
-      clerkGetToken = clerkAuthData.getToken;
-    } catch (e) {
-      console.warn('Clerk hooks initialization notice:', e);
-    }
-  }
-
   const clearAuthError = () => setAuthError(null);
 
   const refreshProfile = useCallback(async () => {
-    const activeToken = token || localStorage.getItem(TOKEN_STORAGE_KEY) || localStorage.getItem('youthsmm_token') || localStorage.getItem('auth_token');
+    const activeToken =
+      token ||
+      localStorage.getItem(TOKEN_STORAGE_KEY) ||
+      localStorage.getItem('youthsmm_token') ||
+      localStorage.getItem('auth_token');
     if (!activeToken) return;
 
     try {
@@ -219,7 +212,6 @@ const InnerAuthProvider: React.FC<{ children: React.ReactNode; isClerkActive: bo
       if (isClerkSignedIn && clerkUser) {
         syncClerkSession().finally(() => setLoading(false));
       } else if (!isClerkSignedIn) {
-        // Check if there is a local session fallback or clear
         const storedToken =
           localStorage.getItem(TOKEN_STORAGE_KEY) ||
           localStorage.getItem('youthsmm_token') ||
@@ -229,7 +221,6 @@ const InnerAuthProvider: React.FC<{ children: React.ReactNode; isClerkActive: bo
           setToken(null);
           setLoading(false);
         } else {
-          // Verify existing token in background without blocking cached UI
           fetch(getApiUrl('/api/user/profile'), {
             headers: { Authorization: `Bearer ${storedToken}` },
           })
@@ -254,7 +245,7 @@ const InnerAuthProvider: React.FC<{ children: React.ReactNode; isClerkActive: bo
 
   // Restore session from localStorage on initial load (non-Clerk or standard)
   useEffect(() => {
-    if (isClerkActive) return; // Managed by Clerk hook above
+    if (isClerkActive) return;
 
     const handleOAuthMessage = (event: MessageEvent) => {
       if (event.data && event.data.type === 'GOOGLE_AUTH_SUCCESS' && event.data.token) {
@@ -285,7 +276,6 @@ const InnerAuthProvider: React.FC<{ children: React.ReactNode; isClerkActive: bo
         return;
       }
 
-      // Immediately restore cached user so session is active without waiting for network
       const cached = localStorage.getItem('user');
       if (cached) {
         try {
@@ -310,7 +300,6 @@ const InnerAuthProvider: React.FC<{ children: React.ReactNode; isClerkActive: bo
             saveToken(storedToken, data);
           }
         } else if (res.status === 401) {
-          // Only clear session if explicitly rejected with 401 unauthorized
           const errData = await res.json().catch(() => ({}));
           const errMsg = String(errData?.error || '');
           if (errMsg.includes('Unauthorized') || errMsg.includes('Missing token') || errMsg.includes('Invalid token')) {
@@ -320,7 +309,6 @@ const InnerAuthProvider: React.FC<{ children: React.ReactNode; isClerkActive: bo
           }
         }
       } catch (err) {
-        // Network errors or offline mode - PRESERVE the session! Do NOT logout!
         console.warn('Network issue verifying session, keeping cached session:', err);
       } finally {
         setLoading(false);
@@ -338,23 +326,21 @@ const InnerAuthProvider: React.FC<{ children: React.ReactNode; isClerkActive: bo
     setLoading(true);
     setAuthError(null);
 
-    // If Clerk is active and signIn hook is ready, try Clerk sign in
-    if (isClerkActive && signInHook?.signIn) {
+    if (isClerkActive && clerkBridge?.signIn) {
       try {
-        const result = await signInHook.signIn.create({
+        const result = await clerkBridge.signIn.create({
           identifier: email,
           password,
         });
 
         if (result.status === 'complete') {
-          if (signInHook.setActive) {
-            await signInHook.setActive({ session: result.createdSessionId });
+          if (clerkBridge.setActiveSignIn) {
+            await clerkBridge.setActiveSignIn({ session: result.createdSessionId });
           }
           return true;
         }
       } catch (clerkErr: any) {
         console.warn('Clerk direct sign in notice, attempting backend fallback:', clerkErr);
-        // If Clerk fails with specific user error, show friendly message
         const errMsg = clerkErr?.errors?.[0]?.longMessage || clerkErr?.errors?.[0]?.message;
         if (errMsg) {
           setAuthError(errMsg);
@@ -364,7 +350,6 @@ const InnerAuthProvider: React.FC<{ children: React.ReactNode; isClerkActive: bo
       }
     }
 
-    // Direct backend login fallback
     try {
       const res = await fetch(getApiUrl('/api/auth/login'), {
         method: 'POST',
@@ -402,13 +387,12 @@ const InnerAuthProvider: React.FC<{ children: React.ReactNode; isClerkActive: bo
     setLoading(true);
     setAuthError(null);
 
-    // If Clerk is active and signUp hook is ready, try Clerk sign up
-    if (isClerkActive && signUpHook?.signUp) {
+    if (isClerkActive && clerkBridge?.signUp) {
       try {
         const [firstName, ...rest] = name.trim().split(' ');
         const lastName = rest.join(' ') || undefined;
 
-        const result = await signUpHook.signUp.create({
+        const result = await clerkBridge.signUp.create({
           emailAddress: email,
           password,
           firstName,
@@ -416,8 +400,8 @@ const InnerAuthProvider: React.FC<{ children: React.ReactNode; isClerkActive: bo
         });
 
         if (result.status === 'complete') {
-          if (signUpHook.setActive) {
-            await signUpHook.setActive({ session: result.createdSessionId });
+          if (clerkBridge.setActiveSignUp) {
+            await clerkBridge.setActiveSignUp({ session: result.createdSessionId });
           }
           return true;
         }
@@ -432,7 +416,6 @@ const InnerAuthProvider: React.FC<{ children: React.ReactNode; isClerkActive: bo
       }
     }
 
-    // Direct backend registration fallback
     try {
       const res = await fetch(getApiUrl('/api/auth/register'), {
         method: 'POST',
@@ -469,9 +452,9 @@ const InnerAuthProvider: React.FC<{ children: React.ReactNode; isClerkActive: bo
   const initiateGoogleOAuth = () => {
     setAuthError(null);
 
-    if (isClerkActive && signInHook?.signIn) {
+    if (isClerkActive && clerkBridge?.signIn) {
       try {
-        signInHook.signIn.authenticateWithRedirect({
+        clerkBridge.signIn.authenticateWithRedirect({
           strategy: 'oauth_google',
           redirectUrl: window.location.origin,
           redirectUrlComplete: window.location.origin,
@@ -511,9 +494,9 @@ const InnerAuthProvider: React.FC<{ children: React.ReactNode; isClerkActive: bo
     setLoading(true);
     setAuthError(null);
 
-    if (isClerkActive && signInHook?.signIn) {
+    if (isClerkActive && clerkBridge?.signIn) {
       try {
-        await signInHook.signIn.authenticateWithRedirect({
+        await clerkBridge.signIn.authenticateWithRedirect({
           strategy: 'oauth_google',
           redirectUrl: window.location.origin,
           redirectUrlComplete: window.location.origin,
@@ -601,9 +584,9 @@ const InnerAuthProvider: React.FC<{ children: React.ReactNode; isClerkActive: bo
   const logout = async () => {
     setLoading(true);
     try {
-      if (isClerkActive && clerk?.signOut) {
+      if (isClerkActive && clerkBridge?.signOut) {
         try {
-          await clerk.signOut();
+          await clerkBridge.signOut();
         } catch (e) {
           console.warn('Clerk sign out notice:', e);
         }
@@ -649,34 +632,24 @@ const InnerAuthProvider: React.FC<{ children: React.ReactNode; isClerkActive: bo
     syncClerkSession,
   };
 
-  return (
-    <AuthContext.Provider value={contextValue}>
-      {children}
-    </AuthContext.Provider>
-  );
+  return <AuthContext.Provider value={contextValue}>{children}</AuthContext.Provider>;
 };
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const isClerkKeyConfigured = Boolean(
     CLERK_PUBLISHABLE_KEY &&
-    (CLERK_PUBLISHABLE_KEY.startsWith('pk_test_') || CLERK_PUBLISHABLE_KEY.startsWith('pk_live_'))
+      (CLERK_PUBLISHABLE_KEY.startsWith('pk_test_') || CLERK_PUBLISHABLE_KEY.startsWith('pk_live_'))
   );
 
   if (isClerkKeyConfigured) {
     return (
-      <ClerkProvider publishableKey={CLERK_PUBLISHABLE_KEY} afterSignOutUrl="/">
-        <InnerAuthProvider isClerkActive={true}>
-          {children}
-        </InnerAuthProvider>
-      </ClerkProvider>
+      <Suspense fallback={<div className="min-h-screen bg-[#101010]" />}>
+        <LazyClerkAuthBridge publishableKey={CLERK_PUBLISHABLE_KEY}>{children}</LazyClerkAuthBridge>
+      </Suspense>
     );
   }
 
-  return (
-    <InnerAuthProvider isClerkActive={false}>
-      {children}
-    </InnerAuthProvider>
-  );
+  return <InnerAuthProvider>{children}</InnerAuthProvider>;
 };
 
 export const useAuth = () => {

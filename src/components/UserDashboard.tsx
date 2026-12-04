@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback, lazy, Suspense } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   LayoutDashboard,
@@ -79,9 +79,13 @@ import {
   FacebookIcon,
   WhatsAppIcon,
 } from './BrandIcons.tsx';
-import { AiChatBot } from './AiChatBot.tsx';
 import { WhatsAppSupportButton } from './WhatsAppSupportButton.tsx';
-import { AddFundsSection } from './AddFundsSection.tsx';
+const AiChatBot = lazy(() =>
+  import('./AiChatBot.tsx').then((m) => ({ default: m.AiChatBot }))
+);
+const AddFundsSection = lazy(() =>
+  import('./AddFundsSection.tsx').then((m) => ({ default: m.AddFundsSection }))
+);
 import { fetchPublicSettings, getApiUrl, prefetchUserCatalog } from '../lib/api.ts';
 import { getServiceSpeedAndTiming } from '../utils/serviceTiming.ts';
 
@@ -415,6 +419,16 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
   // Search & Filter for Services Tab
   const [serviceSearch, setServiceSearch] = useState('');
   const [selectedServiceCategory, setSelectedServiceCategory] = useState('All');
+  const [visibleOrdersCount, setVisibleOrdersCount] = useState(25);
+  const [visibleCatalogCount, setVisibleCatalogCount] = useState(50);
+
+  useEffect(() => {
+    setVisibleOrdersCount(25);
+  }, [orderSearchQuery, orderStatusFilter]);
+
+  useEffect(() => {
+    setVisibleCatalogCount(50);
+  }, [serviceSearch, selectedServiceCategory]);
 
   // UI Feedback
   const [errorMsg, setErrorMsg] = useState('');
@@ -1459,6 +1473,16 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     }));
   }, [services, serviceSearch]);
 
+  const visibleOrders = useMemo(
+    () => filteredOrders.slice(0, visibleOrdersCount),
+    [filteredOrders, visibleOrdersCount]
+  );
+
+  const visibleCatalogServices = useMemo(
+    () => filteredCatalogServices.slice(0, visibleCatalogCount),
+    [filteredCatalogServices, visibleCatalogCount]
+  );
+
   // Platform quick tabs with animated logo configurations
   const platforms = [
     { id: 'All', label: 'All Platforms', icon: Sparkles, color: 'from-amber-500 to-red-500', activeBg: 'bg-gradient-to-r from-red-600 to-rose-600', iconColor: 'text-amber-500 dark:text-amber-400' },
@@ -1491,16 +1515,16 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
   const currentTabObj = navItems.find(n => n.id === activeTab) || navItems[0];
 
   return (
-    <div className={`min-h-screen ${isDarkMode ? 'user-panel-dark bg-[#101010] text-gray-100' : 'user-panel-cream bg-[#FAF7EE] text-stone-900'} flex flex-col font-sans antialiased selection:bg-[#FF3030] selection:text-white transition-colors duration-200`}>
+    <div className={`min-h-screen overflow-x-clip ${isDarkMode ? 'user-panel-dark bg-[#101010] text-gray-100' : 'user-panel-cream bg-[#FAF7EE] text-stone-900'} flex flex-col font-sans antialiased selection:bg-[#FF3030] selection:text-white transition-colors duration-200`}>
       {/* ========================================================================= */}
       {/* 1. TOP HEADER BAR */}
       {/* ========================================================================= */}
-      <header className={`w-full ${isDarkMode ? 'bg-[#141414] border-b border-[#242424] text-white shadow-md shadow-black/40' : 'bg-[#FFFDF9] border-b border-[#EAE3D2] text-stone-800'} px-3 sm:px-8 py-2.5 sm:py-3 flex items-center justify-between sticky top-0 z-40 select-none shadow-xs`}>
+      <header className={`w-full ${isDarkMode ? 'bg-[#141414] border-b border-[#242424] text-white shadow-md shadow-black/40' : 'bg-[#FFFDF9] border-b border-[#EAE3D2] text-stone-800'} px-2.5 sm:px-8 py-2.5 sm:py-3 flex items-center justify-between gap-2 sticky top-0 z-40 select-none shadow-xs`}>
         {/* Left Side: Brand Logo & Current Breadcrumb */}
-        <div className="flex items-center space-x-2 sm:space-x-4 min-w-0">
+        <div className="flex items-center space-x-1.5 sm:space-x-4 min-w-0">
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className={`md:hidden p-1.5 sm:p-2 rounded-xl border transition-all shadow-xs shrink-0 ${isDarkMode ? 'bg-[#1C1C1C] border-[#292929] text-gray-200 hover:bg-[#252525]' : 'bg-white border-[#EAE3D2] text-stone-700 hover:bg-[#F5F0E4]'}`}
+            className={`md:hidden min-h-[40px] min-w-[40px] flex items-center justify-center p-2 rounded-xl border transition-all shadow-xs shrink-0 ${isDarkMode ? 'bg-[#1C1C1C] border-[#292929] text-gray-200 hover:bg-[#252525]' : 'bg-white border-[#EAE3D2] text-stone-700 hover:bg-[#F5F0E4]'}`}
             aria-label="Toggle Menu"
           >
             <Menu className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -1516,6 +1540,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                 src={publicSettings.websiteLogo} 
                 alt={publicSettings.websiteName || 'YouthSMM'} 
                 className="h-8 max-w-[140px] object-contain" 
+                decoding="async"
                 referrerPolicy="no-referrer"
               />
             ) : (
@@ -1539,20 +1564,21 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
         </div>
 
         {/* Right Side: Quick Action Icons & Currency Button */}
-        <div className="flex items-center space-x-1.5 sm:space-x-3 shrink-0">
+        <div className="flex items-center space-x-1 sm:space-x-3 shrink-0">
           {/* Notification Bell */}
           <button
             onClick={() => setActiveTab('new-order')}
             title="Announcements & Notifications"
-            className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center shadow-xs transition-all hover:scale-105 cursor-pointer relative ${
+            aria-label="Announcements & Notifications"
+            className={`w-9 h-9 rounded-full flex items-center justify-center shadow-xs transition-all hover:scale-105 cursor-pointer relative ${
               isDarkMode 
                 ? 'bg-[#1C1C1C] border border-[#292929] text-gray-200 hover:bg-[#252525] hover:border-[#FF3030]/40' 
                 : 'bg-white border border-[#EAE3D2] text-stone-700 hover:bg-[#F5F0E4]'
             }`}
           >
-            <Bell className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+            <Bell className="w-4 h-4" />
             {announcements.length > 0 && (
-              <span className="absolute top-1 right-1 sm:top-1.5 sm:right-1.5 w-2 h-2 rounded-full bg-[#FF3030] animate-ping" />
+              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#FF3030] animate-ping" />
             )}
           </button>
 
@@ -1560,7 +1586,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
           <div className="relative">
             <button
               onClick={() => setCurrencyDropdownOpen(!currencyDropdownOpen)}
-              className="px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-full bg-[#FF3030] hover:bg-[#E02424] text-white font-extrabold text-[11px] sm:text-xs flex items-center space-x-1 sm:space-x-1.5 shadow-md shadow-red-950/40 transition-all hover:scale-105 active:scale-95 cursor-pointer"
+              className="px-2.5 sm:px-3.5 min-h-[36px] py-1 sm:py-1.5 rounded-full bg-[#FF3030] hover:bg-[#E02424] text-white font-extrabold text-[11px] sm:text-xs flex items-center space-x-1 sm:space-x-1.5 shadow-md shadow-red-950/40 transition-all hover:scale-105 active:scale-95 cursor-pointer"
             >
               <span>{currency}</span>
               <ChevronDown className="w-3 h-3 sm:w-3.5 sm:h-3.5 opacity-90" />
@@ -1764,7 +1790,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
         {/* 2A. LEFT SIDEBAR (CSS Selector 2) */}
         {/* ========================================================================= */}
         <aside className={`
-          fixed md:relative inset-y-0 left-0 z-50 md:z-10 w-72 md:w-64 ${isDarkMode ? 'bg-[#141414] md:bg-transparent text-gray-200' : 'bg-[#FAF7EE] md:bg-transparent text-stone-800'} flex flex-col space-y-4 flex-shrink-0 transition-transform duration-300 md:transform-none p-4 md:p-0 overflow-y-auto max-h-screen overscroll-contain
+          fixed md:relative inset-y-0 left-0 z-50 md:z-10 w-72 md:w-64 ${isDarkMode ? 'bg-[#141414] md:bg-transparent text-gray-200' : 'bg-[#FAF7EE] md:bg-transparent text-stone-800'} flex flex-col space-y-4 flex-shrink-0 transition-transform duration-300 md:transform-none p-4 pb-safe md:p-0 overflow-y-auto h-[100dvh] md:h-auto md:max-h-none overscroll-contain
           ${mobileMenuOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full md:translate-x-0'}
         `}>
           {/* Mobile Drawer Top Bar with Brand & Close Button */}
@@ -1775,6 +1801,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                   src={publicSettings.websiteLogo}
                   alt={publicSettings.websiteName || 'YouthSMM'}
                   className="h-7 max-w-[120px] object-contain"
+                  decoding="async"
                   referrerPolicy="no-referrer"
                 />
               ) : (
@@ -2135,11 +2162,11 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                 </div>
 
                 {/* Sub Switcher: New Order vs Mass Order */}
-                <div className={`flex items-center space-x-2 ${isDarkMode ? 'bg-[#141414] border border-[#262626]' : 'bg-[#FAF7EE] border border-[#EAE3D2]'} p-1.5 rounded-2xl w-fit mb-6`}>
+                <div className={`flex items-center space-x-1.5 sm:space-x-2 ${isDarkMode ? 'bg-[#141414] border border-[#262626]' : 'bg-[#FAF7EE] border border-[#EAE3D2]'} p-1.5 rounded-2xl w-full sm:w-fit mb-6`}>
                   <button
                     type="button"
                     onClick={() => setActiveTab('new-order')}
-                    className="px-4 py-2 rounded-xl bg-[#FF3030] text-white font-extrabold text-xs flex items-center space-x-1.5 shadow-md shadow-red-950/40 cursor-pointer"
+                    className="flex-1 sm:flex-none justify-center px-4 py-2 min-h-[40px] rounded-xl bg-[#FF3030] text-white font-extrabold text-xs flex items-center space-x-1.5 shadow-md shadow-red-950/40 cursor-pointer"
                   >
                     <Zap className="w-3.5 h-3.5" />
                     <span>New order</span>
@@ -2148,7 +2175,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                   <button
                     type="button"
                     onClick={() => setActiveTab('mass-order')}
-                    className={`px-4 py-2 rounded-xl ${isDarkMode ? 'text-gray-400 hover:text-white' : 'text-stone-600 hover:text-stone-900'} font-bold text-xs flex items-center space-x-1.5 cursor-pointer transition-colors`}
+                    className={`flex-1 sm:flex-none justify-center px-4 py-2 min-h-[40px] rounded-xl ${isDarkMode ? 'text-gray-400 hover:text-white' : 'text-stone-600 hover:text-stone-900'} font-bold text-xs flex items-center space-x-1.5 cursor-pointer transition-colors`}
                   >
                     <List className="w-3.5 h-3.5" />
                     <span>Mass Order</span>
@@ -2208,23 +2235,21 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                             transition={{ duration: 0.6 }}
                           />
 
-                          {/* Animated Icon */}
-                          <motion.div
-                            animate={isSel ? { scale: [1, 1.15, 1], rotate: [0, -5, 5, 0] } : {}}
-                            transition={{ duration: 1.8, repeat: isSel ? Infinity : 0, repeatDelay: 2 }}
-                            className={`flex items-center justify-center shrink-0 ${isSel ? 'text-white' : p.iconColor}`}
+                          {/* Platform Icon */}
+                          <div
+                            className={`flex items-center justify-center shrink-0 transition-transform duration-200 ${
+                              isSel ? 'scale-110 text-white' : `${p.iconColor} group-hover:scale-110`
+                            }`}
                           >
-                            <PIcon className="w-5 h-5 sm:w-4 sm:h-4 transition-transform group-hover:scale-110 group-hover:rotate-3" />
-                          </motion.div>
-                          <span className="relative z-10 sm:hidden leading-tight whitespace-nowrap text-center">{mobileLabel}</span>
+                            <PIcon className="w-5 h-5 sm:w-4 sm:h-4" />
+                          </div>
+                          <span className="relative z-10 sm:hidden leading-tight truncate max-w-full text-center">{mobileLabel}</span>
                           <span className="relative z-10 hidden sm:inline whitespace-nowrap">{p.label}</span>
 
-                          {/* Active glowing indicator spark */}
+                          {/* Active indicator dot */}
                           {isSel && (
-                            <motion.span
+                            <span
                               className="absolute top-1.5 right-1.5 sm:static inline-block w-1.5 h-1.5 rounded-full bg-white sm:ml-0.5 shadow-xs"
-                              animate={{ scale: [1, 1.4, 1], opacity: [0.7, 1, 0.7] }}
-                              transition={{ duration: 1.2, repeat: Infinity }}
                             />
                           )}
                         </motion.button>
@@ -3251,15 +3276,13 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                         />
                         <span>Select All ({filteredOrders.length} orders)</span>
                       </label>
-                      <span>Showing {filteredOrders.length} of {orders.length} total orders</span>
+                      <span>Showing {visibleOrders.length} of {filteredOrders.length} filtered ({orders.length} total)</span>
                     </div>
 
-                    {filteredOrders.map((ord) => (
-                      <motion.div
+                    {visibleOrders.map((ord) => (
+                      <div
                         key={ord.id}
-                        initial={{ opacity: 0, y: 6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        className={`rounded-2xl border p-4 sm:p-5 transition-all duration-200 relative overflow-hidden ${
+                        className={`content-auto rounded-2xl border p-4 sm:p-5 transition-colors duration-200 relative overflow-hidden ${
                           isDarkMode
                             ? 'bg-[#1C1C1C] border-[#282828] text-white hover:border-[#FF3030]/40 shadow-xl shadow-black/30'
                             : 'bg-white border-gray-200/90 text-gray-900 hover:border-gray-300 hover:shadow-md shadow-xs'
@@ -3519,8 +3542,23 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                             <span>Report Issue</span>
                           </button>
                         </div>
-                      </motion.div>
+                      </div>
                     ))}
+                    {filteredOrders.length > visibleOrders.length && (
+                      <div className="pt-2 flex justify-center">
+                        <button
+                          type="button"
+                          onClick={() => setVisibleOrdersCount((prev) => prev + 25)}
+                          className={`px-5 py-2.5 min-h-[44px] rounded-2xl border text-xs font-extrabold transition-all cursor-pointer active:scale-95 ${
+                            isDarkMode
+                              ? 'bg-[#1C1C1C] hover:bg-[#252525] border-[#2D2D2D] text-gray-200'
+                              : 'bg-white hover:bg-[#FAF7EE] border-[#EAE3D2] text-stone-800 shadow-xs'
+                          }`}
+                        >
+                          Show More Orders ({filteredOrders.length - visibleOrders.length} remaining)
+                        </button>
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <div className={`p-12 text-center rounded-3xl border ${
@@ -3596,13 +3634,14 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
 
               {/* Mobile Card View for Services Catalog */}
               <div className="md:hidden space-y-3">
-                {filteredCatalogServices.length > 0 ? (
-                  filteredCatalogServices.map((s) => {
+                {visibleCatalogServices.length > 0 ? (
+                  <>
+                  {visibleCatalogServices.map((s) => {
                     const timing = s.timing;
                     return (
                       <div
                         key={s.id}
-                        className={`p-3.5 rounded-2xl border space-y-2.5 ${
+                        className={`content-auto p-3.5 rounded-2xl border space-y-2.5 ${
                           isDarkMode ? 'bg-[#141414] border-[#262626]' : 'bg-gray-50 border-gray-200'
                         }`}
                       >
@@ -3638,13 +3677,29 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                             setNewOrder({ categoryId: String(s.categoryId), serviceId: String(s.id), link: '', quantity: '', coupon: '' });
                             setActiveTab('new-order');
                           }}
-                          className="w-full py-2.5 min-h-[40px] rounded-xl bg-[#FF3030] hover:bg-[#E02424] text-white font-extrabold text-xs uppercase tracking-wider shadow-sm shadow-red-950/40 cursor-pointer transition-all active:scale-95"
+                          className="w-full py-2.5 min-h-[44px] rounded-xl bg-[#FF3030] hover:bg-[#E02424] text-white font-extrabold text-xs uppercase tracking-wider shadow-sm shadow-red-950/40 cursor-pointer transition-all active:scale-95"
                         >
                           Order Now
                         </button>
                       </div>
                     );
-                  })
+                  })}
+                  {filteredCatalogServices.length > visibleCatalogServices.length && (
+                    <div className="pt-2 flex justify-center">
+                      <button
+                        type="button"
+                        onClick={() => setVisibleCatalogCount((prev) => prev + 50)}
+                        className={`w-full py-3 min-h-[44px] rounded-2xl border text-xs font-extrabold transition-all cursor-pointer active:scale-95 ${
+                          isDarkMode
+                            ? 'bg-[#141414] hover:bg-[#1F1F1F] border-[#292929] text-gray-200'
+                            : 'bg-white hover:bg-[#FAF7EE] border-[#EAE3D2] text-stone-800 shadow-xs'
+                        }`}
+                      >
+                        Load More Services ({filteredCatalogServices.length - visibleCatalogServices.length} remaining)
+                      </button>
+                    </div>
+                  )}
+                  </>
                 ) : (
                   <div className="text-center py-10 text-gray-400">
                     {catalogLoading ? (
@@ -3684,11 +3739,11 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                     </tr>
                   </thead>
                   <tbody className={`divide-y text-xs sm:text-[13px] font-medium ${isDarkMode ? 'divide-[#262626]' : 'divide-[#EAE3D2]'}`}>
-                    {filteredCatalogServices.length > 0 ? (
-                      filteredCatalogServices.map((s) => {
+                    {visibleCatalogServices.length > 0 ? (
+                      visibleCatalogServices.map((s) => {
                         const timing = s.timing;
                         return (
-                          <tr key={s.id} className={`transition-colors ${isDarkMode ? 'hover:bg-[#222222]' : 'hover:bg-[#FAF7EE]'}`}>
+                          <tr key={s.id} className={`content-auto transition-colors ${isDarkMode ? 'hover:bg-[#222222]' : 'hover:bg-[#FAF7EE]'}`}>
                             <td className={`px-4 py-3 tabular-nums font-bold ${isDarkMode ? 'text-gray-300' : 'text-stone-600'}`}>#{s.id}</td>
                             <td className={`px-4 py-3 font-semibold ${isDarkMode ? 'text-white' : 'text-stone-900'}`}>
                               <span>{s.name}</span>
@@ -3736,6 +3791,21 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                   </tbody>
                 </table>
               </div>
+              {filteredCatalogServices.length > visibleCatalogServices.length && (
+                <div className="hidden md:flex justify-center pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCatalogCount((prev) => prev + 50)}
+                    className={`px-6 py-2.5 min-h-[42px] rounded-2xl border text-xs font-extrabold transition-all cursor-pointer active:scale-95 ${
+                      isDarkMode
+                        ? 'bg-[#141414] hover:bg-[#1F1F1F] border-[#292929] text-gray-200'
+                        : 'bg-white hover:bg-[#FAF7EE] border-[#EAE3D2] text-stone-800 shadow-xs'
+                    }`}
+                  >
+                    Load More Services ({filteredCatalogServices.length - visibleCatalogServices.length} remaining)
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
@@ -3743,15 +3813,23 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
           {/* TAB 5: ADD FUNDS */}
           {/* ========================================================================= */}
           {activeTab === 'add-funds' && (
-            <AddFundsSection
-              token={token}
-              user={user}
-              publicSettings={publicSettings}
-              onRefreshProfile={onRefreshProfile}
-              isDarkMode={isDarkMode}
-              currency={currency}
-              formatAmount={formatAmount}
-            />
+            <Suspense
+              fallback={
+                <div className={`rounded-3xl border p-8 text-center text-xs font-semibold ${isDarkMode ? 'bg-[#1C1C1C] border-[#292929] text-gray-400' : 'bg-white border-gray-200 text-gray-500'}`}>
+                  Loading Add Funds &amp; Payment Gateways...
+                </div>
+              }
+            >
+              <AddFundsSection
+                token={token}
+                user={user}
+                publicSettings={publicSettings}
+                onRefreshProfile={onRefreshProfile}
+                isDarkMode={isDarkMode}
+                currency={currency}
+                formatAmount={formatAmount}
+              />
+            </Suspense>
           )}
 
           {/* ========================================================================= */}
@@ -4042,18 +4120,52 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
           {/* TAB 9: REFILL HISTORY */}
           {/* ========================================================================= */}
           {activeTab === 'refill-history' && (
-            <div className={`${isDarkMode ? 'bg-[#1C1C1C] border-[#292929] text-white shadow-xl shadow-black/40' : 'bg-white border-gray-200/90 text-gray-900 shadow-xs'} rounded-3xl p-6 sm:p-8 border space-y-6`}>
+            <div className={`${isDarkMode ? 'bg-[#1C1C1C] border-[#292929] text-white shadow-xl shadow-black/40' : 'bg-white border-gray-200/90 text-gray-900 shadow-xs'} rounded-3xl p-4 sm:p-8 border space-y-5 sm:space-y-6`}>
               <div className="flex items-center space-x-3">
-                <div className="w-9 h-9 rounded-full bg-amber-500 text-white flex items-center justify-center">
+                <div className="w-9 h-9 rounded-full bg-amber-500 text-white flex items-center justify-center shrink-0">
                   <RotateCcw className="w-5 h-5" />
                 </div>
-                <div>
-                  <h2 className={`text-xl font-black ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>Refill Requests History</h2>
+                <div className="min-w-0">
+                  <h2 className={`text-lg sm:text-xl font-black ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>Refill Requests History</h2>
                   <p className="text-xs text-gray-400">Track and monitor your automatic refill warranty tasks</p>
                 </div>
               </div>
 
-              <div className="overflow-x-auto">
+              {/* Mobile Card View */}
+              <div className="md:hidden space-y-2.5">
+                {refillRequestsList.length > 0 ? (
+                  refillRequestsList.map((r, idx) => (
+                    <div
+                      key={idx}
+                      className={`p-3.5 rounded-2xl border space-y-1.5 ${
+                        isDarkMode ? 'bg-[#141414] border-[#262626]' : 'bg-gray-50 border-gray-200'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-xs font-bold">
+                          Refill #{r.id || idx + 101} <span className="text-gray-400">· Order #{r.orderId}</span>
+                        </span>
+                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-amber-500/20 text-amber-400 shrink-0">
+                          {r.status || 'Processing'}
+                        </span>
+                      </div>
+                      <div className={`text-xs font-bold leading-snug ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>
+                        {r.serviceName || 'Refill Task'}
+                      </div>
+                      <div className="text-[11px] text-gray-400 font-mono">
+                        {r.createdAt ? new Date(r.createdAt).toLocaleDateString() : 'Just now'}
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <div className="py-8 text-center text-xs text-gray-400">
+                    No refill requests found. Click Refill button on any eligible completed order.
+                  </div>
+                )}
+              </div>
+
+              {/* Desktop Table View */}
+              <div className="hidden md:block overflow-x-auto">
                 <table className="w-full text-left text-xs font-semibold">
                   <thead>
                     <tr className={`border-b text-[10px] font-black uppercase ${isDarkMode ? 'border-[#282828] text-gray-400' : 'border-gray-200 text-gray-400'}`}>
@@ -4346,18 +4458,26 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                 </div>
               </div>
 
-              <AiChatBot
-                isEmbedded={true}
-                userId={user.id}
-                userName={user.username || user.name || 'User'}
-                isDarkMode={isDarkMode}
-                latestOrderId={orders && orders.length > 0 ? orders[0].id : undefined}
-                onNavigateTab={(tab) => setActiveTab(tab)}
-                whatsappNumber={publicSettings.whatsappNumber || '8795005604'}
-                telegramUsername={publicSettings.telegramUsername || '@securesmmtursted'}
-                telegramChannel={publicSettings.telegramChannel || 'https://t.me/securesmmtursted'}
-                websiteName={publicSettings.websiteName || 'YouthSMM'}
-              />
+              <Suspense
+                fallback={
+                  <div className={`rounded-3xl border p-8 text-center text-xs font-semibold ${isDarkMode ? 'bg-[#1C1C1C] border-[#292929] text-gray-400' : 'bg-white border-gray-200 text-gray-500'}`}>
+                    Loading AI Assistant...
+                  </div>
+                }
+              >
+                <AiChatBot
+                  isEmbedded={true}
+                  userId={user.id}
+                  userName={user.username || user.name || 'User'}
+                  isDarkMode={isDarkMode}
+                  latestOrderId={orders && orders.length > 0 ? orders[0].id : undefined}
+                  onNavigateTab={(tab) => setActiveTab(tab)}
+                  whatsappNumber={publicSettings.whatsappNumber || '8795005604'}
+                  telegramUsername={publicSettings.telegramUsername || '@securesmmtursted'}
+                  telegramChannel={publicSettings.telegramChannel || 'https://t.me/securesmmtursted'}
+                  websiteName={publicSettings.websiteName || 'YouthSMM'}
+                />
+              </Suspense>
             </div>
           )}
 
@@ -4435,13 +4555,13 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                 </a>
 
                 {/* Email Support */}
-                <div className={`p-5 rounded-3xl ${isDarkMode ? 'bg-[#141414] border-purple-500/30' : 'bg-purple-50 border-purple-200'} border flex items-center space-x-4`}>
-                  <div className="w-12 h-12 rounded-2xl bg-purple-500 text-white flex items-center justify-center font-bold text-xl shadow-sm">
+                <div className={`p-4 sm:p-5 rounded-3xl ${isDarkMode ? 'bg-[#141414] border-purple-500/30' : 'bg-purple-50 border-purple-200'} border flex items-center space-x-3.5 sm:space-x-4 min-w-0`}>
+                  <div className="w-12 h-12 rounded-2xl bg-purple-500 text-white flex items-center justify-center font-bold text-xl shadow-sm shrink-0">
                     ✉️
                   </div>
-                  <div>
+                  <div className="min-w-0 flex-1">
                     <div className="text-[10px] font-extrabold uppercase text-purple-400">Email Helpdesk</div>
-                    <div className={`font-mono font-black ${isDarkMode ? 'text-white' : 'text-gray-900'} text-xs truncate max-w-[180px]`}>
+                    <div className={`font-mono font-black ${isDarkMode ? 'text-white' : 'text-gray-900'} text-xs break-all sm:truncate`}>
                       {publicSettings.supportEmail || 'support@youthsmm.com'}
                     </div>
                     <div className="text-[10px] text-purple-400 font-semibold">{publicSettings.supportWorkingHours || '24x7 Customer Helpdesk'}</div>
@@ -4475,54 +4595,54 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
       {/* 3. REWARDS & LEVELS MODAL */}
       {/* ========================================================================= */}
       {showRewardsModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className={`${isDarkMode ? 'bg-[#1C1C1C] border border-[#2D2D2D] text-white' : 'bg-white border border-gray-200 text-gray-900'} rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl relative`}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-xs animate-in fade-in duration-150">
+          <div className={`${isDarkMode ? 'bg-[#1C1C1C] border border-[#2D2D2D] text-white' : 'bg-white border border-gray-200 text-gray-900'} rounded-3xl max-w-lg w-full p-5 sm:p-8 shadow-2xl relative max-h-[88dvh] overflow-y-auto`}>
             <button
               onClick={() => setShowRewardsModal(false)}
-              className={`absolute right-5 top-5 w-8 h-8 rounded-full ${isDarkMode ? 'bg-[#141414] hover:bg-[#222222] text-gray-300' : 'bg-gray-100 hover:bg-gray-200 text-gray-600'} flex items-center justify-center font-bold cursor-pointer`}
+              className={`absolute right-4 top-4 sm:right-5 sm:top-5 w-10 h-10 sm:w-9 sm:h-9 rounded-full ${isDarkMode ? 'bg-[#141414] hover:bg-[#222222] text-gray-300' : 'bg-gray-100 hover:bg-gray-200 text-gray-600'} flex items-center justify-center font-bold cursor-pointer`}
             >
               ✕
             </button>
 
-            <div className="flex items-center space-x-3 mb-4">
-              <div className="w-10 h-10 rounded-2xl bg-[#FF3030] text-white flex items-center justify-center shadow-md shadow-red-950/40">
+            <div className="flex items-center space-x-3 mb-4 pr-10">
+              <div className="w-10 h-10 rounded-2xl bg-[#FF3030] text-white flex items-center justify-center shadow-md shadow-red-950/40 shrink-0">
                 <Award className="w-6 h-6" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <h3 className={`text-lg font-black ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>Rewards & Level Tier</h3>
                 <p className={`text-xs ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>Spend more to unlock instant VIP discounts & free wallet credits</p>
               </div>
             </div>
 
             <div className="space-y-3 my-6 text-xs font-semibold">
-              <div className={`p-4 rounded-2xl border flex items-center justify-between ${isDarkMode ? 'bg-[#141414] border-[#282828]' : 'bg-gray-50 border-gray-200 text-gray-700'}`}>
-                <div>
+              <div className={`p-4 rounded-2xl border flex items-center justify-between gap-2 ${isDarkMode ? 'bg-[#141414] border-[#282828]' : 'bg-gray-50 border-gray-200 text-gray-700'}`}>
+                <div className="min-w-0">
                   <div className={`font-extrabold ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>🥉 {publicSettings.sidebarLevelName || 'Bronze Level 3'} (Current)</div>
                   <div className={`text-[11px] ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>{publicSettings.sidebarXpText || '66/120 XP'} &middot; {publicSettings.level1Perk || 'Standard Rates'}</div>
                 </div>
-                <span className="px-2.5 py-1 rounded-full bg-emerald-600/20 text-emerald-400 font-bold text-[10px]">Active</span>
+                <span className="px-2.5 py-1 rounded-full bg-emerald-600/20 text-emerald-400 font-bold text-[10px] shrink-0">Active</span>
               </div>
 
-              <div className={`p-4 rounded-2xl border flex items-center justify-between opacity-80 ${isDarkMode ? 'bg-[#141414] border-[#282828]' : 'bg-gray-50 border-gray-200 text-gray-700'}`}>
-                <div>
+              <div className={`p-4 rounded-2xl border flex items-center justify-between gap-2 opacity-80 ${isDarkMode ? 'bg-[#141414] border-[#282828]' : 'bg-gray-50 border-gray-200 text-gray-700'}`}>
+                <div className="min-w-0">
                   <div className={`font-extrabold ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>🥈 Silver Reseller</div>
                   <div className={`text-[11px] ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>{publicSettings.level2Perk || '300 XP · 2% Lifetime Discount'}</div>
                 </div>
-                <span className="text-[10px] text-gray-400 font-bold">Locked</span>
+                <span className="text-[10px] text-gray-400 font-bold shrink-0">Locked</span>
               </div>
 
-              <div className={`p-4 rounded-2xl border flex items-center justify-between opacity-80 ${isDarkMode ? 'bg-[#141414] border-[#282828]' : 'bg-gray-50 border-gray-200 text-gray-700'}`}>
-                <div>
+              <div className={`p-4 rounded-2xl border flex items-center justify-between gap-2 opacity-80 ${isDarkMode ? 'bg-[#141414] border-[#282828]' : 'bg-gray-50 border-gray-200 text-gray-700'}`}>
+                <div className="min-w-0">
                   <div className={`font-extrabold ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>🥇 Gold VIP</div>
                   <div className={`text-[11px] ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>{publicSettings.level3Perk || '1000 XP · 5% Lifetime Discount'}</div>
                 </div>
-                <span className="text-[10px] text-gray-400 font-bold">Locked</span>
+                <span className="text-[10px] text-gray-400 font-bold shrink-0">Locked</span>
               </div>
             </div>
 
             <button
               onClick={() => setShowRewardsModal(false)}
-              className="w-full py-3 rounded-2xl bg-[#FF3030] hover:bg-[#E02424] text-white font-black text-xs uppercase tracking-wider shadow-md shadow-red-950/40 cursor-pointer transition-all"
+              className="w-full py-3 min-h-[44px] rounded-2xl bg-[#FF3030] hover:bg-[#E02424] text-white font-black text-xs uppercase tracking-wider shadow-md shadow-red-950/40 cursor-pointer transition-all"
             >
               Close
             </button>
@@ -4534,20 +4654,20 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
       {/* 4. TERMS & CONDITIONS MODAL */}
       {/* ========================================================================= */}
       {showTermsModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className={`${isDarkMode ? 'bg-[#1C1C1C] border border-[#2D2D2D] text-white' : 'bg-white border border-gray-200 text-gray-900'} rounded-3xl max-w-2xl w-full p-6 sm:p-8 shadow-2xl relative text-left max-h-[85vh] flex flex-col`}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-xs animate-in fade-in duration-150">
+          <div className={`${isDarkMode ? 'bg-[#1C1C1C] border border-[#2D2D2D] text-white' : 'bg-white border border-gray-200 text-gray-900'} rounded-3xl max-w-2xl w-full p-5 sm:p-8 shadow-2xl relative text-left max-h-[88dvh] flex flex-col`}>
             <button
               onClick={() => setShowTermsModal(false)}
-              className={`absolute right-5 top-5 w-8 h-8 rounded-full ${isDarkMode ? 'bg-[#141414] hover:bg-[#222222] text-gray-300' : 'bg-gray-100 hover:bg-gray-200 text-gray-600'} flex items-center justify-center font-bold cursor-pointer`}
+              className={`absolute right-4 top-4 sm:right-5 sm:top-5 w-10 h-10 sm:w-9 sm:h-9 rounded-full ${isDarkMode ? 'bg-[#141414] hover:bg-[#222222] text-gray-300' : 'bg-gray-100 hover:bg-gray-200 text-gray-600'} flex items-center justify-center font-bold cursor-pointer`}
             >
               ✕
             </button>
 
-            <div className="flex items-center space-x-3 mb-4">
-              <div className="w-10 h-10 rounded-2xl bg-[#FF3030] text-white flex items-center justify-center shadow-md shadow-red-950/40">
+            <div className="flex items-center space-x-3 mb-4 pr-10">
+              <div className="w-10 h-10 rounded-2xl bg-[#FF3030] text-white flex items-center justify-center shadow-md shadow-red-950/40 shrink-0">
                 <FileText className="w-5 h-5" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <h3 className={`text-lg font-black ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>Terms of Service</h3>
                 <p className="text-xs text-gray-400">{publicSettings.websiteName || 'YouthSMM'} User Agreement & Policies</p>
               </div>
@@ -4568,7 +4688,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
 
             <button
               onClick={() => setShowTermsModal(false)}
-              className="w-full mt-6 py-3 rounded-2xl bg-[#FF3030] hover:bg-[#E02424] text-white font-black text-xs uppercase tracking-wider shadow-md shadow-red-950/40 cursor-pointer transition-all"
+              className="w-full mt-5 sm:mt-6 py-3 min-h-[44px] rounded-2xl bg-[#FF3030] hover:bg-[#E02424] text-white font-black text-xs uppercase tracking-wider shadow-md shadow-red-950/40 cursor-pointer transition-all"
             >
               I Understand
             </button>
@@ -4580,20 +4700,20 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
       {/* 5. PRIVACY POLICY MODAL */}
       {/* ========================================================================= */}
       {showPrivacyModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className={`${isDarkMode ? 'bg-[#1C1C1C] border border-[#2D2D2D] text-white' : 'bg-white border border-gray-200 text-gray-900'} rounded-3xl max-w-2xl w-full p-6 sm:p-8 shadow-2xl relative text-left max-h-[85vh] flex flex-col`}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-xs animate-in fade-in duration-150">
+          <div className={`${isDarkMode ? 'bg-[#1C1C1C] border border-[#2D2D2D] text-white' : 'bg-white border border-gray-200 text-gray-900'} rounded-3xl max-w-2xl w-full p-5 sm:p-8 shadow-2xl relative text-left max-h-[88dvh] flex flex-col`}>
             <button
               onClick={() => setShowPrivacyModal(false)}
-              className={`absolute right-5 top-5 w-8 h-8 rounded-full ${isDarkMode ? 'bg-[#141414] hover:bg-[#222222] text-gray-300' : 'bg-gray-100 hover:bg-gray-200 text-gray-600'} flex items-center justify-center font-bold cursor-pointer`}
+              className={`absolute right-4 top-4 sm:right-5 sm:top-5 w-10 h-10 sm:w-9 sm:h-9 rounded-full ${isDarkMode ? 'bg-[#141414] hover:bg-[#222222] text-gray-300' : 'bg-gray-100 hover:bg-gray-200 text-gray-600'} flex items-center justify-center font-bold cursor-pointer`}
             >
               ✕
             </button>
 
-            <div className="flex items-center space-x-3 mb-4">
-              <div className="w-10 h-10 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shadow-md">
+            <div className="flex items-center space-x-3 mb-4 pr-10">
+              <div className="w-10 h-10 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shadow-md shrink-0">
                 <ShieldCheck className="w-5 h-5" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <h3 className={`text-lg font-black ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>Privacy Policy</h3>
                 <p className="text-xs text-gray-400">How we protect your confidential account information</p>
               </div>
@@ -4613,7 +4733,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
 
             <button
               onClick={() => setShowPrivacyModal(false)}
-              className="w-full mt-6 py-3 rounded-2xl bg-[#FF3030] hover:bg-[#E02424] text-white font-black text-xs uppercase tracking-wider shadow-md shadow-red-950/40 cursor-pointer transition-all"
+              className="w-full mt-5 sm:mt-6 py-3 min-h-[44px] rounded-2xl bg-[#FF3030] hover:bg-[#E02424] text-white font-black text-xs uppercase tracking-wider shadow-md shadow-red-950/40 cursor-pointer transition-all"
             >
               Close
             </button>
@@ -4625,20 +4745,20 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
       {/* ABOUT US MODAL */}
       {/* ========================================================================= */}
       {showAboutModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className={`${isDarkMode ? 'bg-[#1C1C1C] border border-[#2D2D2D] text-white' : 'bg-white border border-gray-200 text-gray-900'} rounded-3xl max-w-2xl w-full p-6 sm:p-8 shadow-2xl relative text-left max-h-[85vh] flex flex-col`}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-xs animate-in fade-in duration-150">
+          <div className={`${isDarkMode ? 'bg-[#1C1C1C] border border-[#2D2D2D] text-white' : 'bg-white border border-gray-200 text-gray-900'} rounded-3xl max-w-2xl w-full p-5 sm:p-8 shadow-2xl relative text-left max-h-[88dvh] flex flex-col`}>
             <button
               onClick={() => setShowAboutModal(false)}
-              className={`absolute right-5 top-5 w-8 h-8 rounded-full ${isDarkMode ? 'bg-[#141414] hover:bg-[#222222] text-gray-300' : 'bg-gray-100 hover:bg-gray-200 text-gray-600'} flex items-center justify-center font-bold cursor-pointer`}
+              className={`absolute right-4 top-4 sm:right-5 sm:top-5 w-10 h-10 sm:w-9 sm:h-9 rounded-full ${isDarkMode ? 'bg-[#141414] hover:bg-[#222222] text-gray-300' : 'bg-gray-100 hover:bg-gray-200 text-gray-600'} flex items-center justify-center font-bold cursor-pointer`}
             >
               ✕
             </button>
 
-            <div className="flex items-center space-x-3 mb-4">
-              <div className="w-10 h-10 rounded-2xl bg-[#FF3030] text-white flex items-center justify-center shadow-md shadow-red-950/40">
+            <div className="flex items-center space-x-3 mb-4 pr-10">
+              <div className="w-10 h-10 rounded-2xl bg-[#FF3030] text-white flex items-center justify-center shadow-md shadow-red-950/40 shrink-0">
                 <Sparkles className="w-5 h-5" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <h3 className={`text-lg font-black ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>About {publicSettings.websiteName || 'YouthSMM'}</h3>
                 <p className="text-xs text-gray-400">Automated Social Media Growth & SMM Reseller Platform</p>
               </div>
@@ -4677,7 +4797,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
 
             <button
               onClick={() => setShowAboutModal(false)}
-              className="w-full mt-6 py-3 rounded-2xl bg-[#FF3030] hover:bg-[#E02424] text-white font-black text-xs uppercase tracking-wider shadow-md shadow-red-950/40 cursor-pointer transition-all"
+              className="w-full mt-5 sm:mt-6 py-3 min-h-[44px] rounded-2xl bg-[#FF3030] hover:bg-[#E02424] text-white font-black text-xs uppercase tracking-wider shadow-md shadow-red-950/40 cursor-pointer transition-all"
             >
               Close
             </button>
@@ -4689,11 +4809,11 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
       {/* 6. ACCOUNT SETTINGS MODAL */}
       {/* ========================================================================= */}
       {showAccountModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className={`${isDarkMode ? 'bg-[#1C1C1C] border border-[#2D2D2D] text-white' : 'bg-white border border-gray-200 text-gray-900'} rounded-3xl max-w-md w-full p-5 sm:p-8 shadow-2xl relative text-left max-h-[90vh] overflow-y-auto`}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-xs animate-in fade-in duration-150">
+          <div className={`${isDarkMode ? 'bg-[#1C1C1C] border border-[#2D2D2D] text-white' : 'bg-white border border-gray-200 text-gray-900'} rounded-3xl max-w-md w-full p-5 sm:p-8 shadow-2xl relative text-left max-h-[88dvh] overflow-y-auto`}>
             <button
               onClick={() => setShowAccountModal(false)}
-              className={`absolute right-5 top-5 w-8 h-8 rounded-full ${isDarkMode ? 'bg-[#141414] hover:bg-[#222222] text-gray-300' : 'bg-gray-100 hover:bg-gray-200 text-gray-600'} flex items-center justify-center font-bold cursor-pointer`}
+              className={`absolute right-4 top-4 sm:right-5 sm:top-5 w-10 h-10 sm:w-9 sm:h-9 rounded-full ${isDarkMode ? 'bg-[#141414] hover:bg-[#222222] text-gray-300' : 'bg-gray-100 hover:bg-gray-200 text-gray-600'} flex items-center justify-center font-bold cursor-pointer`}
             >
               ✕
             </button>
@@ -4865,18 +4985,20 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
       />
 
       {/* Floating YouthSMM AI Chat Assistant */}
-      <AiChatBot
-        isEmbedded={false}
-        userId={user.id}
-        userName={user.username || user.name || 'User'}
-        isDarkMode={isDarkMode}
-        latestOrderId={orders && orders.length > 0 ? orders[0].id : undefined}
-        onNavigateTab={(tab) => setActiveTab(tab)}
-        whatsappNumber={publicSettings.whatsappNumber || '8795005604'}
-        telegramUsername={publicSettings.telegramUsername || '@securesmmtursted'}
-        telegramChannel={publicSettings.telegramChannel || 'https://t.me/securesmmtursted'}
-        websiteName={publicSettings.websiteName || 'YouthSMM'}
-      />
+      <Suspense fallback={null}>
+        <AiChatBot
+          isEmbedded={false}
+          userId={user.id}
+          userName={user.username || user.name || 'User'}
+          isDarkMode={isDarkMode}
+          latestOrderId={orders && orders.length > 0 ? orders[0].id : undefined}
+          onNavigateTab={(tab) => setActiveTab(tab)}
+          whatsappNumber={publicSettings.whatsappNumber || '8795005604'}
+          telegramUsername={publicSettings.telegramUsername || '@securesmmtursted'}
+          telegramChannel={publicSettings.telegramChannel || 'https://t.me/securesmmtursted'}
+          websiteName={publicSettings.websiteName || 'YouthSMM'}
+        />
+      </Suspense>
     </div>
   );
 };

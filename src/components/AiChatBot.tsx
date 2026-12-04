@@ -599,7 +599,7 @@ ${sampleOrderId} shows completed — Showing Completed Without Complete`,
           onChange={(e) => setInputMessage(e.target.value)}
           placeholder="e.g. 12345 cancel"
           disabled={loading}
-          className={`flex-1 px-4 py-2.5 sm:py-3 rounded-2xl text-xs sm:text-sm font-semibold focus:outline-none transition-all ${
+          className={`flex-1 min-w-0 min-h-[44px] px-4 py-2.5 sm:py-3 rounded-2xl text-base sm:text-sm font-semibold focus:outline-none transition-all ${
             isDarkMode
               ? 'bg-[#191C22] border border-[#272B33] focus:border-red-500 text-white placeholder-gray-500'
               : 'bg-gray-100 border border-gray-200 focus:border-red-500 text-gray-900 placeholder-gray-400'
@@ -610,7 +610,7 @@ ${sampleOrderId} shows completed — Showing Completed Without Complete`,
         <button
           type="submit"
           disabled={(!inputMessage.trim() && !attachedFile) || loading}
-          className="px-4 sm:px-5 py-2.5 sm:py-3 rounded-2xl bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white font-extrabold text-xs sm:text-sm shadow-md transition-all active:scale-95 cursor-pointer flex-shrink-0"
+          className="px-4 sm:px-5 py-2.5 sm:py-3 min-h-[44px] rounded-2xl bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white font-extrabold text-xs sm:text-sm shadow-md transition-all active:scale-95 cursor-pointer flex-shrink-0"
           title="Send message"
         >
           Send
@@ -620,13 +620,13 @@ ${sampleOrderId} shows completed — Showing Completed Without Complete`,
   );
 
   if (isEmbedded) {
-    return <div className="w-full h-[650px] max-w-4xl mx-auto">{chatContent}</div>;
+    return <div className="w-full h-[min(620px,calc(100dvh-10rem))] sm:h-[650px] max-w-4xl mx-auto">{chatContent}</div>;
   }
 
   return (
     <>
       {/* Floating Bottom-Right Launcher Bubble */}
-      <div className="fixed bottom-20 md:bottom-6 right-4 sm:right-6 z-40">
+      <div className="fixed bottom-20 md:bottom-6 right-3 sm:right-6 z-40">
         <AnimatePresence>
           {isOpen && (
             <motion.div
@@ -636,8 +636,8 @@ ${sampleOrderId} shows completed — Showing Completed Without Complete`,
               transition={{ duration: 0.2 }}
               className={`fixed ${
                 isExpanded
-                  ? 'inset-4 sm:inset-10 z-50'
-                  : 'bottom-20 right-4 sm:right-6 w-[94vw] sm:w-[420px] h-[600px] max-h-[88vh]'
+                  ? 'inset-2 sm:inset-8 max-h-[100dvh] z-50'
+                  : 'bottom-20 md:bottom-6 inset-x-3 sm:inset-x-auto sm:right-6 w-auto sm:w-[420px] h-[min(560px,calc(100dvh-7.5rem))]'
               }`}
             >
               {chatContent}
@@ -654,10 +654,10 @@ ${sampleOrderId} shows completed — Showing Completed Without Complete`,
               onClick={() => setIsOpen(true)}
               aria-label="Open YouthSMM AI Assistant"
               title="YouthSMM AI Assistant"
-              className="group relative w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-rose-50 dark:bg-rose-950/40 p-0.5 shadow-2xl shadow-red-500/30 hover:shadow-red-500/50 transition-all flex items-center justify-center cursor-pointer border-2 border-white/80 dark:border-white/30 hover:border-red-400 select-none focus:outline-none"
+              className="group relative w-12 h-12 sm:w-16 sm:h-16 rounded-full bg-rose-50 dark:bg-rose-950/40 p-0.5 shadow-2xl shadow-red-500/30 hover:shadow-red-500/50 transition-all flex items-center justify-center cursor-pointer border-2 border-white/80 dark:border-white/30 hover:border-red-400 select-none focus:outline-none"
             >
-              {/* Soft ambient pulse glow behind avatar */}
-              <div className="absolute inset-0 rounded-full bg-rose-400/20 animate-ping pointer-events-none" />
+              {/* Soft ambient pulse glow behind avatar (desktop only for mobile battery/FPS) */}
+              <div className="hidden sm:block absolute inset-0 rounded-full bg-rose-400/20 animate-ping pointer-events-none" />
 
               {/* Animated Cute Boy Avatar with Headset, Red Shirt & Blinking Eyes */}
               <div className="relative w-full h-full rounded-full overflow-visible flex items-center justify-center">

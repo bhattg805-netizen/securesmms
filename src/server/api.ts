@@ -2639,6 +2639,7 @@ router.get(['/services/public', '/services', '/public/services'], async (req, re
       .innerJoin(categories, eq(services.categoryId, categories.id))
       .where(eq(services.status, 'active'))
       .orderBy(categories.sortOrder, categories.id, services.sortOrder, services.id);
+    res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
     res.json(list);
   } catch (error) {
     console.error('Error fetching public services:', error);
@@ -9148,6 +9149,7 @@ router.get('/blogs', async (req, res) => {
     .where(eq(blogs.status, 'published'))
     .orderBy(desc(blogs.createdAt));
 
+    res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
     res.json(list);
   } catch (error) {
     console.error('Failed to get blogs:', error);

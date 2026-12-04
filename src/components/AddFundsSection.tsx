@@ -161,12 +161,13 @@ export const AddFundsSection: React.FC<AddFundsSectionProps> = ({
     }
   };
 
+  const cryptoFetchedRef = React.useRef(false);
+  const paytmFetchedRef = React.useRef(false);
+
   useEffect(() => {
+    cryptoFetchedRef.current = false;
+    paytmFetchedRef.current = false;
     fetchPayments();
-    fetchCryptoConfig();
-    fetchCryptoTransactions();
-    fetchPaytmConfig();
-    fetchPaytmTransactions();
 
     try {
       const params = new URLSearchParams(window.location.search);
@@ -174,13 +175,31 @@ export const AddFundsSection: React.FC<AddFundsSectionProps> = ({
       const returnedErr = params.get('paytm_error');
       if (returnedOrder) {
         setPaymentMethod('paytm');
+        paytmFetchedRef.current = true;
+        fetchPaytmConfig();
+        fetchPaytmTransactions();
         checkActivePaytmStatus(returnedOrder, false);
       } else if (returnedErr) {
         setPaymentMethod('paytm');
+        paytmFetchedRef.current = true;
+        fetchPaytmConfig();
+        fetchPaytmTransactions();
         setPaytmError('Paytm signature verification failed or order was cancelled.');
       }
     } catch {}
   }, [token]);
+
+  useEffect(() => {
+    if (paymentMethod === 'crypto' && !cryptoFetchedRef.current) {
+      cryptoFetchedRef.current = true;
+      fetchCryptoConfig();
+      fetchCryptoTransactions();
+    } else if (paymentMethod === 'paytm' && !paytmFetchedRef.current) {
+      paytmFetchedRef.current = true;
+      fetchPaytmConfig();
+      fetchPaytmTransactions();
+    }
+  }, [paymentMethod, token]);
 
   // Countdown timer for active crypto invoice expiration
   useEffect(() => {
@@ -846,6 +865,8 @@ export const AddFundsSection: React.FC<AddFundsSectionProps> = ({
                           src={activePaytmOrder.qrCodeData || paytmConfig?.customQrUrl || ''}
                           alt={`Paytm Payment QR for ${activePaytmOrder.orderId}`}
                           className="w-44 h-44 object-contain"
+                          loading="lazy"
+                          decoding="async"
                           referrerPolicy="no-referrer"
                         />
                       </div>
@@ -1204,6 +1225,8 @@ export const AddFundsSection: React.FC<AddFundsSectionProps> = ({
                           src={activeCryptoInvoice.qrCodeData}
                           alt={`${activeCryptoInvoice.cryptoCurrency} ${activeCryptoInvoice.network} Payment QR`}
                           className="w-44 h-44 object-contain"
+                          loading="lazy"
+                          decoding="async"
                         />
                       </div>
                       <p className="text-[11px] text-gray-400">
@@ -1503,6 +1526,8 @@ export const AddFundsSection: React.FC<AddFundsSectionProps> = ({
                     src={qrType === 'bharatpe' ? officialBharatPeQrUrl : dynamicQrUrl}
                     alt={`BharatPe UPI QR for ₹${lockedAmount}`}
                     className="w-[200px] sm:w-[260px] h-auto object-contain rounded-xl mx-auto block"
+                    loading="lazy"
+                    decoding="async"
                     referrerPolicy="no-referrer"
                   />
                   <div className="mt-2 text-center flex flex-col items-center gap-1.5 max-w-full">

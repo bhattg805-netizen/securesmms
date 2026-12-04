@@ -49,6 +49,7 @@ export const LoginFooter: React.FC<LoginFooterProps> = ({
                   src={websiteLogo}
                   alt={websiteName || 'YouthSMM'}
                   className="h-8 max-w-[150px] object-contain"
+                  decoding="async"
                   referrerPolicy="no-referrer"
                 />
               ) : (
@@ -65,7 +66,7 @@ export const LoginFooter: React.FC<LoginFooterProps> = ({
                 href="https://t.me/securesmmtursted"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="h-8 px-3.5 rounded-xl bg-[#FFFDF9] hover:bg-sky-50 hover:text-sky-600 border border-[#EAE3D2] shadow-xs flex items-center space-x-1.5 text-stone-700 transition-all text-xs font-semibold"
+                className="min-h-[40px] px-3.5 rounded-xl bg-[#FFFDF9] hover:bg-sky-50 hover:text-sky-600 border border-[#EAE3D2] shadow-xs flex items-center space-x-1.5 text-stone-700 transition-all text-xs font-semibold"
                 title="Telegram Support"
               >
                 <Send className="w-3.5 h-3.5 text-sky-500" />
@@ -75,7 +76,7 @@ export const LoginFooter: React.FC<LoginFooterProps> = ({
               <button
                 type="button"
                 onClick={onOpenContact}
-                className="h-8 px-3.5 rounded-xl bg-[#FFFDF9] hover:bg-red-50 hover:text-red-600 border border-[#EAE3D2] shadow-xs flex items-center text-stone-700 transition-all text-xs font-semibold cursor-pointer"
+                className="min-h-[40px] px-3.5 rounded-xl bg-[#FFFDF9] hover:bg-red-50 hover:text-red-600 border border-[#EAE3D2] shadow-xs flex items-center text-stone-700 transition-all text-xs font-semibold cursor-pointer"
               >
                 24/7 Support
               </button>

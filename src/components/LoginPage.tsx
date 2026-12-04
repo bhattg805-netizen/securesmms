@@ -72,6 +72,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
   const [services, setServices] = useState<Service[]>([]);
   const [search, setSearch] = useState('');
   const [filterCategory, setFilterCategory] = useState('All');
+  const [visiblePublicServicesCount, setVisiblePublicServicesCount] = useState(50);
+
+  useEffect(() => {
+    setVisiblePublicServicesCount(50);
+  }, [search, filterCategory, showServicesModal]);
   const [websiteName, setWebsiteName] = useState<string>(() => {
     if (typeof window === 'undefined') return 'youthsmm';
     try {
@@ -362,15 +367,15 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
   const displayError = localError || (authError ? (typeof authError === 'string' ? authError : authError.message) : null);
 
   return (
-    <div className="min-h-screen bg-[#FAF7EE] text-stone-800 flex flex-col justify-between font-sans relative selection:bg-red-500 selection:text-white">
+    <div className="min-h-screen overflow-x-clip bg-[#FAF7EE] text-stone-800 flex flex-col justify-between font-sans relative selection:bg-red-500 selection:text-white">
       {/* Accessibility Skip Link for Keyboard & Screen Reader Users */}
       <a href="#main-content" className="skip-link">
         Skip to main content
       </a>
 
       {/* Subtle Ambient Warm Highlights */}
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[700px] h-[350px] bg-amber-200/25 rounded-full blur-[130px] pointer-events-none" />
-      <div className="absolute bottom-0 right-0 w-[500px] h-[300px] bg-amber-100/30 rounded-full blur-[120px] pointer-events-none" />
+      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[300px] sm:w-[700px] h-[220px] sm:h-[350px] bg-amber-200/25 rounded-full blur-[64px] sm:blur-[130px] pointer-events-none" />
+      <div className="absolute bottom-0 right-0 w-[240px] sm:w-[500px] h-[200px] sm:h-[300px] bg-amber-100/30 rounded-full blur-[56px] sm:blur-[120px] pointer-events-none" />
 
       {/* Top Floating Sticky Pill Navbar */}
       <header className="sticky top-2 sm:top-4 w-full max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 z-30 transition-all">
@@ -400,7 +405,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
             className="flex items-center space-x-2.5 cursor-pointer select-none"
           >
             {websiteLogo ? (
-              <img src={websiteLogo} alt={websiteName || 'youthsmm'} className="h-7 sm:h-8 max-w-[130px] sm:max-w-[150px] object-contain" referrerPolicy="no-referrer" />
+              <img src={websiteLogo} alt={websiteName || 'youthsmm'} className="h-7 sm:h-8 max-w-[130px] sm:max-w-[150px] object-contain" decoding="async" referrerPolicy="no-referrer" />
             ) : (
               <AnimatedLogo size="md" showText={true} badgeText="Since 2022" />
             )}
@@ -1260,24 +1265,24 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
               initial={{ opacity: 0, scale: 0.95, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 10 }}
-              className="w-full max-w-4xl bg-[#FFFDF9] border border-[#EAE3D2] rounded-3xl overflow-hidden shadow-2xl relative flex flex-col max-h-[85vh] z-10 text-left"
+              className="w-full max-w-4xl bg-[#FFFDF9] border border-[#EAE3D2] rounded-3xl overflow-hidden shadow-2xl relative flex flex-col max-h-[88dvh] z-10 text-left"
             >
-              <div className="p-6 border-b border-[#EAE3D2] flex items-center justify-between">
-                <div>
-                  <h3 id="services-catalog-modal-title" className="text-lg font-bold text-stone-900 font-display">Services catalog</h3>
-                  <p className="text-xs text-stone-500">Inspect the complete catalog of active social media marketing services.</p>
+              <div className="p-4 sm:p-6 border-b border-[#EAE3D2] flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <h3 id="services-catalog-modal-title" className="text-base sm:text-lg font-bold text-stone-900 font-display">Services catalog</h3>
+                  <p className="text-xs text-stone-500">Inspect active social media marketing services ({filteredServices.length} total).</p>
                 </div>
                 <button
                   type="button"
                   aria-label="Close services catalog modal"
                   onClick={() => setShowServicesModal(false)}
-                  className="p-1.5 rounded-xl hover:bg-[#F5F0E4] text-stone-400 hover:text-stone-700 transition-colors cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center"
+                  className="p-1.5 rounded-xl hover:bg-[#F5F0E4] text-stone-400 hover:text-stone-700 transition-colors cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
 
-              <div className="p-4 bg-[#FAF7EE] border-b border-[#EAE3D2] flex flex-col md:flex-row gap-3 items-center">
+              <div className="p-3.5 sm:p-4 bg-[#FAF7EE] border-b border-[#EAE3D2] flex flex-col md:flex-row gap-3 items-center">
                 <div className="w-full md:flex-1 relative">
                   <Search className="w-4 h-4 absolute left-3.5 top-3.5 text-stone-400" />
                   <input
@@ -1286,7 +1291,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                     placeholder="Search active services..."
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white border border-[#EAE3D2] text-xs text-stone-900 placeholder-stone-400 focus:outline-none focus:border-red-500 transition-colors shadow-sm min-h-[44px]"
+                    className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white border border-[#EAE3D2] text-base sm:text-xs text-stone-900 placeholder-stone-400 focus:outline-none focus:border-red-500 transition-colors shadow-sm min-h-[44px]"
                   />
                 </div>
 
@@ -1307,8 +1312,34 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                 </div>
               </div>
 
-              <div className="flex-1 overflow-y-auto p-6">
-                <div className="rounded-2xl border border-[#EAE3D2] overflow-x-auto touch-scroll-x shadow-sm">
+              <div className="flex-1 overflow-y-auto p-3.5 sm:p-6">
+                {/* Mobile Card List for Catalog Modal */}
+                <div className="md:hidden space-y-2.5">
+                  {filteredServices.length > 0 ? (
+                    filteredServices.slice(0, visiblePublicServicesCount).map((srv) => (
+                      <div key={srv.id} className="content-auto p-3.5 rounded-2xl border border-[#EAE3D2] bg-white space-y-1.5 shadow-2xs">
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="text-[11px] font-mono font-bold text-red-600">#{srv.id}</span>
+                          <span className="text-sm font-mono font-bold text-emerald-600 tabular-nums shrink-0">${srv.pricePerThousand.toFixed(2)} / 1K</span>
+                        </div>
+                        <div className="text-xs font-semibold text-stone-900 leading-snug break-words">{srv.name}</div>
+                        {srv.description && (
+                          <div className="text-[11px] text-stone-500 line-clamp-2">{srv.description}</div>
+                        )}
+                        <div className="text-[11px] text-stone-500 font-mono tabular-nums pt-0.5">
+                          Min {srv.minAmount} · Max {srv.maxAmount}
+                        </div>
+                      </div>
+                    ))
+                  ) : (
+                    <div className="text-center py-12 text-stone-400 font-mono text-xs">
+                      No matching services found.
+                    </div>
+                  )}
+                </div>
+
+                {/* Desktop Table */}
+                <div className="hidden md:block rounded-2xl border border-[#EAE3D2] overflow-x-auto touch-scroll-x shadow-sm">
                   <table className="w-full text-left border-collapse min-w-[500px]">
                     <thead>
                       <tr className="border-b border-[#EAE3D2] bg-[#FAF7EE] text-stone-600 text-xs font-bold uppercase tracking-wider">
@@ -1320,19 +1351,19 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                     </thead>
                     <tbody className="divide-y divide-[#EAE3D2] text-xs">
                       {filteredServices.length > 0 ? (
-                        filteredServices.map((srv) => (
-                          <tr key={srv.id} className="hover:bg-[#FAF7EE]/60 transition-colors">
-                            <td className="px-4 py-3 text-stone-400 font-mono">#{srv.id}</td>
+                        filteredServices.slice(0, visiblePublicServicesCount).map((srv) => (
+                          <tr key={srv.id} className="content-auto hover:bg-[#FAF7EE]/60 transition-colors">
+                            <td className="px-4 py-3 text-stone-400 font-mono tabular-nums">#{srv.id}</td>
                             <td className="px-4 py-3">
                               <div className="font-semibold text-stone-900">{srv.name}</div>
                               {srv.description && (
                                 <div className="text-[10px] text-stone-500 mt-0.5">{srv.description}</div>
                               )}
                             </td>
-                            <td className="px-4 py-3 text-right font-mono font-bold text-emerald-600">
+                            <td className="px-4 py-3 text-right font-mono font-bold text-emerald-600 tabular-nums">
                               ${srv.pricePerThousand.toFixed(2)}
                             </td>
-                            <td className="px-4 py-3 text-center text-stone-500 font-mono">
+                            <td className="px-4 py-3 text-center text-stone-500 font-mono tabular-nums">
                               {srv.minAmount} / {srv.maxAmount}
                             </td>
                           </tr>
@@ -1347,16 +1378,28 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                     </tbody>
                   </table>
                 </div>
+
+                {filteredServices.length > visiblePublicServicesCount && (
+                  <div className="pt-4 flex justify-center">
+                    <button
+                      type="button"
+                      onClick={() => setVisiblePublicServicesCount((prev) => prev + 50)}
+                      className="w-full sm:w-auto px-5 py-2.5 min-h-[42px] rounded-xl bg-white hover:bg-[#F5F0E4] border border-[#EAE3D2] text-stone-800 text-xs font-bold cursor-pointer transition-colors"
+                    >
+                      Load More Services ({filteredServices.length - visiblePublicServicesCount} remaining)
+                    </button>
+                  </div>
+                )}
               </div>
 
-              <div className="p-4 border-t border-[#EAE3D2] bg-[#FAF7EE] flex justify-between items-center text-xs">
+              <div className="p-3.5 sm:p-4 border-t border-[#EAE3D2] bg-[#FAF7EE] flex justify-between items-center text-xs gap-2">
                 <div className="text-stone-500 flex items-center space-x-1">
-                  <Users className="w-3.5 h-3.5 text-red-500" />
-                  <span>Public Services Explorer</span>
+                  <Users className="w-3.5 h-3.5 text-red-500 shrink-0" />
+                  <span className="truncate">Public Services Explorer</span>
                 </div>
                 <button
                   onClick={() => setShowServicesModal(false)}
-                  className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold transition-all cursor-pointer shadow-sm"
+                  className="px-4 py-2 min-h-[40px] rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold transition-all cursor-pointer shadow-sm shrink-0"
                 >
                   Close Catalog
                 </button>
