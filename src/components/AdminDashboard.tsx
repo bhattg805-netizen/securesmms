@@ -232,6 +232,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
     max: '10000',
     providerId: '',
     providerServiceId: '',
+    providerRate: '',
+    profitPercent: '',
     icon: '',
   });
   
@@ -349,6 +351,42 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
   const [cronIntervalMinutes, setCronIntervalMinutes] = useState<string>('2');
   const [updatingCronSettings, setUpdatingCronSettings] = useState<boolean>(false);
   const [triggeringCron, setTriggeringCron] = useState<boolean>(false);
+
+  // Auto Provider Price & Profit Sync States
+  const [priceSyncConfig, setPriceSyncConfig] = useState<{
+    enabled: boolean;
+    direction: 'increase_only' | 'both';
+    defaultProfit: string;
+    intervalMinutes: string;
+    lastRunAt: string | null;
+  }>({
+    enabled: true,
+    direction: 'increase_only',
+    defaultProfit: '30',
+    intervalMinutes: '15',
+    lastRunAt: null,
+  });
+  const [priceSyncStatus, setPriceSyncStatus] = useState<{
+    status: string;
+    lastCheckedCount: number;
+    lastUpdatedCount: number;
+    runCount: number;
+    lastChanges: any[];
+    error: string | null;
+    linkedServicesCount: number;
+    servicesWithProfitCount: number;
+  }>({
+    status: 'idle',
+    lastCheckedCount: 0,
+    lastUpdatedCount: 0,
+    runCount: 0,
+    lastChanges: [],
+    error: null,
+    linkedServicesCount: 0,
+    servicesWithProfitCount: 0,
+  });
+  const [savingPriceSyncConfig, setSavingPriceSyncConfig] = useState<boolean>(false);
+  const [triggeringPriceSync, setTriggeringPriceSync] = useState<boolean>(false);
 
   const [selectedSyncCategory, setSelectedSyncCategory] = useState<string>('');
   const [selectedSyncQuickService, setSelectedSyncQuickService] = useState<string>('');
@@ -824,6 +862,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
           showError(errData.error || `Failed to load API providers (${res.status}).`);
         }
         fetchCronStatus();
+        fetchPriceSyncStatus();
+      } else if (activeTab === 'manual-sync') {
+        const res = await fetch(getApiUrl('/api/admin/providers'), { headers });
+        if (res.ok) {
+          const data = await res.json();
+          setProvidersList(Array.isArray(data) ? data : []);
+        }
+        fetchPriceSyncStatus();
       } else if (activeTab === 'services') {
         const [catRes, srvRes, provRes] = await Promise.all([
           fetch(getApiUrl('/api/admin/categories'), { headers, cache: 'no-store' }),
@@ -843,6 +889,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
           setServices(nextSrvs);
         }
         if (provRes.ok) setProvidersList(await provRes.json());
+        fetchPriceSyncStatus();
       } else if (activeTab === 'coupons') {
         const res = await fetch(getApiUrl('/api/admin/coupons'), { headers });
         if (res.ok) setCoupons(await res.json());
@@ -1012,6 +1059,145 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
       showError('Network error updating sync interval.');
     } finally {
       setUpdatingCronSettings(false);
+    }
+  };
+
+  const fetchPriceSyncStatus = async () => {
+    try {
+      const res = await fetch(getApiUrl('/api/admin/price-sync/status'), {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success && data.config) {
+          setPriceSyncConfig({
+            enabled: Boolean(data.config.enabled),
+            direction: data.config.direction === 'both' ? 'both' : 'increase_only',
+            defaultProfit: String(data.config.defaultProfit ?? 30),
+            intervalMinutes: String(data.config.intervalMinutes ?? 15),
+            lastRunAt: data.config.lastRunAt || null,
+          });
+        }
+        if (data.priceSyncState) {
+          setPriceSyncStatus({
+            status: data.priceSyncState.status || 'idle',
+            lastCheckedCount: data.priceSyncState.lastCheckedCount || 0,
+            lastUpdatedCount: data.priceSyncState.lastUpdatedCount || 0,
+            runCount: data.priceSyncState.runCount || 0,
+            lastChanges: Array.isArray(data.priceSyncState.lastChanges) ? data.priceSyncState.lastChanges : [],
+            error: data.priceSyncState.error || null,
+            linkedServicesCount: data.linkedServicesCount || 0,
+            servicesWithProfitCount: data.servicesWithProfitCount || 0,
+          });
+        }
+      }
+    } catch (err) {
+      console.error('Failed to fetch price sync status:', err);
+    }
+  };
+
+  const handleTogglePriceSyncEnabled = async () => {
+    setSavingPriceSyncConfig(true);
+    try {
+      const nextEnabled = !priceSyncConfig.enabled;
+      const res = await fetch(getApiUrl('/api/admin/price-sync/settings'), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ enabled: nextEnabled }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setPriceSyncConfig((prev) => ({ ...prev, enabled: nextEnabled }));
+        showSuccess(
+          nextEnabled
+            ? 'Auto Provider Price & Profit Sync enabled!'
+            : 'Auto Provider Price Sync paused.'
+        );
+      } else {
+        showError(data.error || 'Failed to toggle auto price sync.');
+      }
+    } catch {
+      showError('Network error updating auto price sync status.');
+    } finally {
+      setSavingPriceSyncConfig(false);
+    }
+  };
+
+  const handleSavePriceSyncSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingPriceSyncConfig(true);
+    try {
+      const res = await fetch(getApiUrl('/api/admin/price-sync/settings'), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          enabled: priceSyncConfig.enabled,
+          direction: priceSyncConfig.direction,
+          defaultProfit: parseFloat(priceSyncConfig.defaultProfit) || 0,
+          intervalMinutes: Math.max(1, parseFloat(priceSyncConfig.intervalMinutes) || 15),
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        if (data.config) {
+          setPriceSyncConfig({
+            enabled: Boolean(data.config.enabled),
+            direction: data.config.direction === 'both' ? 'both' : 'increase_only',
+            defaultProfit: String(data.config.defaultProfit ?? 30),
+            intervalMinutes: String(data.config.intervalMinutes ?? 15),
+            lastRunAt: data.config.lastRunAt || null,
+          });
+        }
+        showSuccess('Auto Price & Profit Sync settings saved!');
+      } else {
+        showError(data.error || 'Failed to save auto price sync settings.');
+      }
+    } catch {
+      showError('Network error saving auto price sync settings.');
+    } finally {
+      setSavingPriceSyncConfig(false);
+    }
+  };
+
+  const handleTriggerPriceSync = async () => {
+    setTriggeringPriceSync(true);
+    try {
+      const res = await fetch(getApiUrl('/api/admin/price-sync/trigger'), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({}),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        const checked = data.result?.checked || 0;
+        const updated = data.result?.updated || 0;
+        showSuccess(
+          updated > 0
+            ? `Price sync completed! Checked ${checked} linked service(s) and updated ${updated} price(s).`
+            : `Checked ${checked} linked service(s). All prices are already up to date!`
+        );
+        notifyCatalogChanged();
+        await fetchPriceSyncStatus();
+        if (activeTab === 'services') {
+          fetchAdminData();
+        }
+      } else {
+        showError(data.error || 'Failed to sync provider prices.');
+      }
+    } catch {
+      showError('Network error running provider price sync.');
+    } finally {
+      setTriggeringPriceSync(false);
     }
   };
 
@@ -1236,6 +1422,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
           maxAmount: parseInt(newService.max),
           providerId: newService.providerId ? parseInt(newService.providerId) : null,
           providerServiceId: newService.providerServiceId || null,
+          providerRate: newService.providerRate !== '' ? parseFloat(newService.providerRate) : null,
+          profitPercent: newService.profitPercent !== '' ? parseFloat(newService.profitPercent) : null,
           icon: newService.icon || null,
         }),
       });
@@ -1250,6 +1438,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
           max: '10000',
           providerId: '',
           providerServiceId: '',
+          providerRate: '',
+          profitPercent: '',
           icon: '',
         });
         notifyCatalogChanged();
@@ -4504,6 +4694,149 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
               </div>
             </div>
 
+            {/* Auto Provider Price & Profit Sync Card */}
+            <div className="glass-card p-6 rounded-2xl border border-emerald-500/20 bg-emerald-500/[0.02] space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-bold text-white flex items-center gap-2">
+                    <TrendingUp className="w-5 h-5 text-emerald-400" />
+                    <span>Auto Provider Price & Profit Sync</span>
+                  </h2>
+                  <p className="text-xs text-gray-400 mt-1 leading-relaxed">
+                    Whenever an API provider raises their service rate, your selling price updates automatically using each service's profit margin (Provider Cost + Profit %).
+                  </p>
+                </div>
+                <div className="flex items-center space-x-2 shrink-0">
+                  <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide border ${
+                    priceSyncConfig.enabled
+                      ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                      : 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                  }`}>
+                    {priceSyncConfig.enabled ? 'Active' : 'Paused'}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={savingPriceSyncConfig}
+                    onClick={handleTogglePriceSyncEnabled}
+                    className={`px-3 py-1 rounded-lg text-[11px] font-bold transition-all ${
+                      priceSyncConfig.enabled
+                        ? 'bg-rose-600/20 text-rose-400 hover:bg-rose-600 hover:text-white border border-rose-500/20'
+                        : 'bg-emerald-600/20 text-emerald-400 hover:bg-emerald-600 hover:text-white border border-emerald-500/20'
+                    }`}
+                  >
+                    {priceSyncConfig.enabled ? 'Pause' : 'Enable'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+                <div className="bg-[#080d1a] p-3 rounded-xl border border-white/5 space-y-1">
+                  <span className="text-gray-400 block text-[10px] uppercase font-bold tracking-wide">Linked Services</span>
+                  <span className="text-white font-bold font-mono">{priceSyncStatus.linkedServicesCount}</span>
+                </div>
+                <div className="bg-[#080d1a] p-3 rounded-xl border border-white/5 space-y-1">
+                  <span className="text-gray-400 block text-[10px] uppercase font-bold tracking-wide">Last Price Check</span>
+                  <span className="text-white font-medium">
+                    {priceSyncConfig.lastRunAt ? new Date(priceSyncConfig.lastRunAt).toLocaleTimeString() : 'Not yet'}
+                  </span>
+                </div>
+                <div className="bg-[#080d1a] p-3 rounded-xl border border-white/5 space-y-1">
+                  <span className="text-gray-400 block text-[10px] uppercase font-bold tracking-wide">Updated Last Run</span>
+                  <span className="text-emerald-400 font-bold font-mono">{priceSyncStatus.lastUpdatedCount} services</span>
+                </div>
+                <div className="bg-[#080d1a] p-3 rounded-xl border border-white/5 space-y-1">
+                  <span className="text-gray-400 block text-[10px] uppercase font-bold tracking-wide">Last Checked</span>
+                  <span className="text-white font-mono">{priceSyncStatus.lastCheckedCount} remote rates</span>
+                </div>
+              </div>
+
+              {priceSyncStatus.error && (
+                <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 rounded-xl text-[11px] flex items-start gap-1.5">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                  <span className="line-clamp-2">{priceSyncStatus.error}</span>
+                </div>
+              )}
+
+              <form onSubmit={handleSavePriceSyncSettings} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end pt-2 border-t border-white/5">
+                <div className="lg:col-span-4">
+                  <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wide mb-1.5">Price Adjustment Mode</label>
+                  <select
+                    value={priceSyncConfig.direction}
+                    onChange={(e) => setPriceSyncConfig((prev) => ({ ...prev, direction: e.target.value === 'both' ? 'both' : 'increase_only' }))}
+                    className="w-full px-3 py-2 rounded-xl bg-[#080d1a] border border-white/10 text-white text-xs focus:outline-none focus:border-emerald-500"
+                  >
+                    <option value="increase_only">Only Increase When Provider Rate Rises (Safe)</option>
+                    <option value="both">Sync Both Increase & Decrease</option>
+                  </select>
+                </div>
+
+                <div className="lg:col-span-2">
+                  <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wide mb-1.5">Default Profit (%)</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="0"
+                    value={priceSyncConfig.defaultProfit}
+                    onChange={(e) => setPriceSyncConfig((prev) => ({ ...prev, defaultProfit: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl bg-[#080d1a] border border-white/10 text-white font-mono text-xs focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+
+                <div className="lg:col-span-2">
+                  <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wide mb-1.5">Interval (mins)</label>
+                  <input
+                    type="number"
+                    step="1"
+                    min="1"
+                    value={priceSyncConfig.intervalMinutes}
+                    onChange={(e) => setPriceSyncConfig((prev) => ({ ...prev, intervalMinutes: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl bg-[#080d1a] border border-white/10 text-white font-mono text-xs focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+
+                <div className="lg:col-span-4 flex items-center gap-2">
+                  <button
+                    type="submit"
+                    disabled={savingPriceSyncConfig}
+                    className="flex-1 px-3 py-2 bg-[#0e1730] hover:bg-emerald-600 border border-white/10 hover:border-emerald-500 rounded-xl text-white font-bold text-xs transition-all"
+                  >
+                    {savingPriceSyncConfig ? 'Saving...' : 'Save Settings'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleTriggerPriceSync}
+                    disabled={triggeringPriceSync || priceSyncStatus.status === 'running'}
+                    className="flex-1 px-3 py-2 bg-emerald-600 hover:bg-emerald-500 rounded-xl text-white font-bold text-xs shadow-lg shadow-emerald-500/10 transition-all flex items-center justify-center gap-1.5 disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${triggeringPriceSync ? 'animate-spin' : ''}`} />
+                    <span>{triggeringPriceSync ? 'Checking...' : 'Sync Prices Now'}</span>
+                  </button>
+                </div>
+              </form>
+
+              {priceSyncStatus.lastChanges.length > 0 && (
+                <div className="pt-3 border-t border-white/5 space-y-2">
+                  <div className="text-[10px] font-bold text-emerald-400 uppercase tracking-wider">Recent Auto Price Adjustments</div>
+                  <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
+                    {priceSyncStatus.lastChanges.slice(0, 10).map((chg: any) => (
+                      <div key={`${chg.id}-${chg.updatedAt}`} className="flex flex-wrap items-center justify-between gap-2 bg-[#080d1a] px-3 py-2 rounded-lg border border-white/5 text-[11px]">
+                        <span className="text-white font-medium truncate max-w-[260px]" title={chg.name}>#{chg.id} {chg.name}</span>
+                        <div className="flex items-center gap-3 font-mono text-[10px]">
+                          <span className="text-gray-400">
+                            Provider: {chg.oldProviderRate !== null ? `₹${Number(chg.oldProviderRate).toFixed(2)}` : '—'} &rarr; ₹{Number(chg.newProviderRate).toFixed(2)}
+                          </span>
+                          <span className="text-purple-300 font-bold">+{chg.profitPercent}%</span>
+                          <span className="text-emerald-400 font-bold">
+                            Price: ₹{Number(chg.oldPrice).toFixed(2)} &rarr; ₹{Number(chg.newPrice).toFixed(2)}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
               {/* Creator Column */}
               <div className="lg:col-span-1 glass-card p-6 rounded-2xl border border-white/5 shadow-2xl h-fit">
@@ -5369,6 +5702,53 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                     </div>
                   </div>
 
+                  {newService.providerId && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wide mb-2">Provider Cost / 1K</label>
+                        <input
+                          type="number"
+                          step="0.0001"
+                          min="0"
+                          placeholder="e.g. 10.00"
+                          value={newService.providerRate}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            const cost = parseFloat(val);
+                            const pct = parseFloat(newService.profitPercent);
+                            const nextPrice =
+                              Number.isFinite(cost) && cost > 0 && Number.isFinite(pct) && pct >= 0
+                                ? String(Math.round(cost * (1 + pct / 100) * 10000) / 10000)
+                                : newService.price;
+                            setNewService({ ...newService, providerRate: val, price: nextPrice });
+                          }}
+                          className="w-full px-3 py-2.5 rounded-xl bg-[#0b101f] border border-white/10 text-white font-mono text-xs focus:outline-none focus:border-emerald-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wide mb-2">Auto Profit (%)</label>
+                        <input
+                          type="number"
+                          step="0.5"
+                          min="0"
+                          placeholder={priceSyncConfig.defaultProfit || '30'}
+                          value={newService.profitPercent}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            const pct = parseFloat(val);
+                            const cost = parseFloat(newService.providerRate);
+                            const nextPrice =
+                              Number.isFinite(cost) && cost > 0 && Number.isFinite(pct) && pct >= 0
+                                ? String(Math.round(cost * (1 + pct / 100) * 10000) / 10000)
+                                : newService.price;
+                            setNewService({ ...newService, profitPercent: val, price: nextPrice });
+                          }}
+                          className="w-full px-3 py-2.5 rounded-xl bg-[#0b101f] border border-white/10 text-white font-mono text-xs focus:outline-none focus:border-emerald-500"
+                        />
+                      </div>
+                    </div>
+                  )}
+
                   <button type="submit" className="w-full py-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs transition-colors shadow-md">
                     Publish Service
                   </button>
@@ -5715,7 +6095,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                                     )}
                                   </div>
                                 </td>
-                                <td className="px-6 py-4 text-right font-mono text-emerald-400 font-bold">₹{srv.pricePerThousand.toFixed(2)}</td>
+                                <td className="px-6 py-4 text-right font-mono">
+                                  <div className="text-emerald-400 font-bold">₹{srv.pricePerThousand.toFixed(2)}</div>
+                                  {(srv.profitPercent !== null && srv.profitPercent !== undefined) || (srv.providerRate !== null && srv.providerRate !== undefined) ? (
+                                    <div className="text-[10px] text-gray-400 mt-0.5 flex items-center justify-end gap-1.5">
+                                      {srv.providerRate !== null && srv.providerRate !== undefined && (
+                                        <span>Cost: ₹{Number(srv.providerRate).toFixed(2)}</span>
+                                      )}
+                                      {srv.profitPercent !== null && srv.profitPercent !== undefined && (
+                                        <span className="text-purple-300 font-semibold">+{srv.profitPercent}%</span>
+                                      )}
+                                    </div>
+                                  ) : null}
+                                </td>
                                 <td className="px-6 py-4 text-center font-mono text-xs text-gray-400">{srv.minAmount} &ndash; {srv.maxAmount}</td>
                                 <td className="px-6 py-4 text-center">
                                   {linkedProvider ? (
@@ -6063,7 +6455,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                       type="number"
                       step="0.01"
                       value={selectedServiceForEdit.pricePerThousand}
-                      onChange={(e) => setSelectedServiceForEdit({ ...selectedServiceForEdit, pricePerThousand: parseFloat(e.target.value) || 0 })}
+                      onChange={(e) => {
+                        const nextPrice = parseFloat(e.target.value) || 0;
+                        const provCost = Number(selectedServiceForEdit.providerRate || 0);
+                        const nextProfit =
+                          provCost > 0 && nextPrice > 0
+                            ? Math.round(((nextPrice / provCost) - 1) * 100 * 100) / 100
+                            : selectedServiceForEdit.profitPercent;
+                        setSelectedServiceForEdit({
+                          ...selectedServiceForEdit,
+                          pricePerThousand: nextPrice,
+                          profitPercent: nextProfit,
+                        });
+                      }}
                       className="w-full px-4 py-2 bg-[#0b101f] border border-white/10 rounded-xl text-white font-mono text-sm focus:outline-none focus:border-purple-500"
                     />
                   </div>
@@ -6124,6 +6528,59 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                       value={selectedServiceForEdit.providerServiceId || ''}
                       onChange={(e) => setSelectedServiceForEdit({ ...selectedServiceForEdit, providerServiceId: e.target.value || null })}
                       className="w-full px-4 py-2 bg-[#0b101f] border border-white/10 rounded-xl text-white font-mono text-sm focus:outline-none focus:border-purple-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-white/5 pt-4">
+                  <div>
+                    <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wide mb-1">Provider Cost / 1K</label>
+                    <input
+                      type="number"
+                      step="0.0001"
+                      min="0"
+                      placeholder="Auto-filled on sync"
+                      value={selectedServiceForEdit.providerRate ?? ''}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        const nextCost = raw === '' ? null : (parseFloat(raw) || 0);
+                        const profit = selectedServiceForEdit.profitPercent;
+                        const nextPrice =
+                          nextCost !== null && nextCost > 0 && profit !== null && profit !== undefined
+                            ? Math.round(nextCost * (1 + profit / 100) * 10000) / 10000
+                            : selectedServiceForEdit.pricePerThousand;
+                        setSelectedServiceForEdit({
+                          ...selectedServiceForEdit,
+                          providerRate: nextCost,
+                          pricePerThousand: nextPrice,
+                        });
+                      }}
+                      className="w-full px-4 py-2 bg-[#0b101f] border border-white/10 rounded-xl text-white font-mono text-sm focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wide mb-1">Auto Profit Markup (%)</label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0"
+                      placeholder={priceSyncConfig.defaultProfit || '30'}
+                      value={selectedServiceForEdit.profitPercent ?? ''}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        const nextProfit = raw === '' ? null : Math.max(0, parseFloat(raw) || 0);
+                        const provCost = Number(selectedServiceForEdit.providerRate || 0);
+                        const nextPrice =
+                          nextProfit !== null && provCost > 0
+                            ? Math.round(provCost * (1 + nextProfit / 100) * 10000) / 10000
+                            : selectedServiceForEdit.pricePerThousand;
+                        setSelectedServiceForEdit({
+                          ...selectedServiceForEdit,
+                          profitPercent: nextProfit,
+                          pricePerThousand: nextPrice,
+                        });
+                      }}
+                      className="w-full px-4 py-2 bg-[#0b101f] border border-white/10 rounded-xl text-white font-mono text-sm focus:outline-none focus:border-emerald-500"
                     />
                   </div>
                 </div>
@@ -6193,6 +6650,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                     maxAmount: selectedServiceForEdit.maxAmount,
                     providerId: selectedServiceForEdit.providerId,
                     providerServiceId: selectedServiceForEdit.providerServiceId,
+                    providerRate: selectedServiceForEdit.providerRate ?? null,
+                    profitPercent: selectedServiceForEdit.profitPercent ?? null,
                     icon: selectedServiceForEdit.icon || null,
                   })}
                   className="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold rounded-xl transition-all"
@@ -7459,6 +7918,31 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                   >
                     <Activity className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
                     <span>Run Sync Operations</span>
+                  </button>
+                </div>
+
+                {/* Auto Price Increase Status Pill inside Manual Sync */}
+                <div className="p-3.5 rounded-xl bg-emerald-500/5 border border-emerald-500/20 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-emerald-400 flex items-center gap-1.5">
+                      <TrendingUp className="w-3.5 h-3.5" />
+                      Auto Price Sync: {priceSyncConfig.enabled ? 'ON' : 'OFF'}
+                    </span>
+                    <span className="text-[10px] font-mono text-gray-400">
+                      Every {priceSyncConfig.intervalMinutes}m
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-gray-400 leading-relaxed">
+                    Synced services remember their profit %. If the provider increases their rate, your price updates automatically.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleTriggerPriceSync}
+                    disabled={triggeringPriceSync}
+                    className="w-full py-2 rounded-lg bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white border border-emerald-500/30 text-[11px] font-bold transition-all flex items-center justify-center gap-1.5"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${triggeringPriceSync ? 'animate-spin' : ''}`} />
+                    <span>{triggeringPriceSync ? 'Checking Provider Rates...' : 'Check & Update Prices Now'}</span>
                   </button>
                 </div>
               </div>

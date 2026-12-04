@@ -1196,7 +1196,12 @@ const DEFAULT_SETTINGS: Record<string, string> = {
   adminEmail: 'bhattg805@gmail.com',
   inrToUsdRate: '0.012',
   inrToEurRate: '0.011',
-  inrToPkrRate: '3.32'
+  inrToPkrRate: '3.32',
+  autoPriceSyncEnabled: 'true',
+  autoPriceSyncDirection: 'increase_only',
+  autoPriceSyncDefaultProfit: '30',
+  autoPriceSyncIntervalMinutes: '15',
+  autoPriceSyncLastRunAt: '',
 };
 
 let cachedSettingsMap: Record<string, string> | null = null;
@@ -1221,6 +1226,18 @@ async function getSettingsMap(forceFresh = false): Promise<Record<string, string
     console.error('Error fetching settings map:', err);
     return cachedSettingsMap || { ...DEFAULT_SETTINGS };
   }
+}
+
+async function upsertSettingValue(key: string, value: string): Promise<void> {
+  const stringVal = String(value);
+  const existing = await db.select().from(settings).where(eq(settings.key, key)).limit(1);
+  if (existing.length > 0) {
+    await db.update(settings).set({ value: stringVal, updatedAt: new Date() }).where(eq(settings.key, key));
+  } else {
+    await db.insert(settings).values({ key, value: stringVal });
+  }
+  cachedSettingsMap = null;
+  cachedSettingsTimestamp = 0;
 }
 
 // Ensure the PRIYA BharatPe details are synchronized in the database
@@ -2277,6 +2294,257 @@ export async function syncProviderOrders(specificOrderIds?: number[]): Promise<{
   }
 }
 
+export interface PriceSyncChangeItem {
+  id: number;
+  name: string;
+  providerId: number;
+  oldProviderRate: number | null;
+  newProviderRate: number;
+  profitPercent: number;
+  oldPrice: number;
+  newPrice: number;
+  updatedAt: string;
+}
+
+export const priceSyncState = {
+  lastRun: null as Date | null,
+  lastRunTime: 0,
+  runCount: 0,
+  status: 'idle' as 'idle' | 'running' | 'success' | 'failed',
+  lastCheckedCount: 0,
+  lastUpdatedCount: 0,
+  lastChanges: [] as PriceSyncChangeItem[],
+  error: null as string | null,
+};
+
+let priceSyncInFlightPromise: Promise<{ checked: number; updated: number; changes: PriceSyncChangeItem[] }> | null = null;
+
+export async function syncProviderPrices(options?: {
+  providerId?: number;
+  forceDirection?: 'increase_only' | 'both';
+}): Promise<{ checked: number; updated: number; changes: PriceSyncChangeItem[] }> {
+  if (priceSyncInFlightPromise) {
+    return priceSyncInFlightPromise;
+  }
+
+  priceSyncInFlightPromise = (async () => {
+    priceSyncState.status = 'running';
+    priceSyncState.lastRunTime = Date.now();
+    try {
+      const settingsMap = await getSettingsMap(true);
+      const defaultProfitRaw = parseFloat(settingsMap.autoPriceSyncDefaultProfit ?? '30');
+      const defaultProfit = Number.isFinite(defaultProfitRaw) && defaultProfitRaw >= 0 ? defaultProfitRaw : 30;
+      const direction: 'increase_only' | 'both' =
+        options?.forceDirection === 'both' || options?.forceDirection === 'increase_only'
+          ? options.forceDirection
+          : settingsMap.autoPriceSyncDirection === 'both'
+            ? 'both'
+            : 'increase_only';
+
+      const allServices = await db.select().from(services);
+      const linkedServices = allServices.filter((s) => {
+        if (!s.providerId || !s.providerServiceId) return false;
+        if (options?.providerId && Number(s.providerId) !== Number(options.providerId)) return false;
+        return true;
+      });
+
+      if (linkedServices.length === 0) {
+        const now = new Date();
+        priceSyncState.lastRun = now;
+        priceSyncState.runCount++;
+        priceSyncState.status = 'success';
+        priceSyncState.lastCheckedCount = 0;
+        priceSyncState.lastUpdatedCount = 0;
+        priceSyncState.error = null;
+        await upsertSettingValue('autoPriceSyncLastRunAt', now.toISOString()).catch(() => {});
+        return { checked: 0, updated: 0, changes: [] };
+      }
+
+      const allProviders = await db.select().from(providers);
+      const providerMap = new Map<number, any>();
+      allProviders.forEach((p) => providerMap.set(Number(p.id), p));
+
+      const servicesByProvider = new Map<number, typeof linkedServices>();
+      for (const srv of linkedServices) {
+        const pId = Number(srv.providerId);
+        if (!servicesByProvider.has(pId)) {
+          servicesByProvider.set(pId, []);
+        }
+        servicesByProvider.get(pId)!.push(srv);
+      }
+
+      let checkedCount = 0;
+      let updatedCount = 0;
+      const changes: PriceSyncChangeItem[] = [];
+      const providerErrors: string[] = [];
+
+      for (const [pId, provServices] of servicesByProvider.entries()) {
+        const provider = providerMap.get(pId);
+        if (!provider || !provider.apiUrl || !provider.apiKey || provider.status === 'inactive') {
+          continue;
+        }
+
+        let parsedUrl: URL;
+        try {
+          parsedUrl = new URL(provider.apiUrl);
+          if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
+            continue;
+          }
+        } catch {
+          providerErrors.push(`${provider.name}: Invalid API URL`);
+          continue;
+        }
+
+        try {
+          const params = new URLSearchParams();
+          params.append('key', provider.apiKey);
+          params.append('action', 'services');
+
+          const response = await fetch(parsedUrl.toString(), {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/x-www-form-urlencoded',
+            },
+            body: params.toString(),
+            signal: AbortSignal.timeout(12000),
+          });
+
+          if (!response.ok) {
+            providerErrors.push(`${provider.name}: HTTP ${response.status}`);
+            continue;
+          }
+
+          const remoteServices = await response.json();
+          if (!Array.isArray(remoteServices)) {
+            providerErrors.push(`${provider.name}: Invalid services response`);
+            continue;
+          }
+
+          const remoteMap = new Map<string, any>();
+          for (const item of remoteServices) {
+            if (item && item.service !== undefined && item.service !== null) {
+              remoteMap.set(String(item.service).trim(), item);
+            }
+          }
+
+          for (const srv of provServices) {
+            const remote = remoteMap.get(String(srv.providerServiceId || '').trim());
+            if (!remote) continue;
+
+            checkedCount++;
+            const remoteRate = parseFloat(remote.rate);
+            if (!Number.isFinite(remoteRate) || remoteRate <= 0) continue;
+
+            const hasExplicitProfit =
+              srv.profitPercent !== null &&
+              srv.profitPercent !== undefined &&
+              Number.isFinite(Number(srv.profitPercent));
+            const appliedProfit = hasExplicitProfit ? Math.max(0, Number(srv.profitPercent)) : defaultProfit;
+
+            const targetPrice = Math.round(remoteRate * (1 + appliedProfit / 100) * 10000) / 10000;
+            const currentPrice = Number(srv.pricePerThousand) || 0;
+            const prevProviderRate =
+              srv.providerRate !== null && srv.providerRate !== undefined && Number.isFinite(Number(srv.providerRate))
+                ? Number(srv.providerRate)
+                : null;
+
+            const rateChanged = prevProviderRate === null || Math.abs(remoteRate - prevProviderRate) > 0.0001;
+            const shouldUpdatePrice =
+              direction === 'both'
+                ? Math.abs(targetPrice - currentPrice) > 0.0001
+                : targetPrice > currentPrice + 0.0001;
+
+            if (shouldUpdatePrice) {
+              const updatePayload: Record<string, any> = {
+                pricePerThousand: targetPrice,
+                providerRate: remoteRate,
+              };
+              if (!hasExplicitProfit) {
+                updatePayload.profitPercent = appliedProfit;
+              }
+              await db.update(services).set(updatePayload).where(eq(services.id, srv.id));
+
+              updatedCount++;
+              changes.push({
+                id: srv.id,
+                name: srv.name,
+                providerId: pId,
+                oldProviderRate: prevProviderRate,
+                newProviderRate: remoteRate,
+                profitPercent: appliedProfit,
+                oldPrice: currentPrice,
+                newPrice: targetPrice,
+                updatedAt: new Date().toISOString(),
+              });
+            } else if (rateChanged) {
+              await db.update(services).set({ providerRate: remoteRate }).where(eq(services.id, srv.id));
+            }
+          }
+        } catch (provErr: any) {
+          providerErrors.push(`${provider.name}: ${provErr?.message || 'Fetch error'}`);
+        }
+      }
+
+      const now = new Date();
+      priceSyncState.lastRun = now;
+      priceSyncState.runCount++;
+      priceSyncState.status = providerErrors.length > 0 && checkedCount === 0 ? 'failed' : 'success';
+      priceSyncState.lastCheckedCount = checkedCount;
+      priceSyncState.lastUpdatedCount = updatedCount;
+      if (changes.length > 0) {
+        priceSyncState.lastChanges = [...changes.slice(0, 50), ...priceSyncState.lastChanges].slice(0, 50);
+      }
+      priceSyncState.error = providerErrors.length > 0 ? providerErrors.join(' | ') : null;
+
+      await upsertSettingValue('autoPriceSyncLastRunAt', now.toISOString()).catch(() => {});
+
+      if (updatedCount > 0) {
+        invalidateCatalogCache();
+        await logActivity(
+          null,
+          'Auto Price Sync',
+          `Auto-adjusted ${updatedCount} service price(s) out of ${checkedCount} linked services (${direction}).`,
+          'system'
+        );
+      }
+
+      return { checked: checkedCount, updated: updatedCount, changes };
+    } catch (err: any) {
+      priceSyncState.lastRun = new Date();
+      priceSyncState.status = 'failed';
+      priceSyncState.error = err?.message || String(err);
+      throw err;
+    } finally {
+      priceSyncInFlightPromise = null;
+      if (priceSyncState.status === 'running') {
+        priceSyncState.status = 'idle';
+      }
+    }
+  })();
+
+  return priceSyncInFlightPromise;
+}
+
+export function maybeTriggerBackgroundPriceSync(): void {
+  if (priceSyncInFlightPromise || priceSyncState.status === 'running') return;
+  getSettingsMap()
+    .then((settingsMap) => {
+      if (settingsMap.autoPriceSyncEnabled === 'false') return;
+      const intervalMins = Math.max(1, parseFloat(settingsMap.autoPriceSyncIntervalMinutes || '15') || 15);
+      const intervalMs = intervalMins * 60 * 1000;
+      const storedLastMs = settingsMap.autoPriceSyncLastRunAt ? Date.parse(settingsMap.autoPriceSyncLastRunAt) || 0 : 0;
+      const lastRunMs = Math.max(priceSyncState.lastRunTime, storedLastMs);
+      if (lastRunMs > 0 && Date.now() - lastRunMs < intervalMs) {
+        return;
+      }
+      priceSyncState.lastRunTime = Date.now();
+      syncProviderPrices().catch((err) => {
+        console.warn('[AUTO PRICE SYNC] Background check failed:', err?.message || err);
+      });
+    })
+    .catch(() => {});
+}
+
 // Global Cron Job state for background order status sync
 export const cronState = {
   lastRun: null as Date | null,
@@ -2298,6 +2566,9 @@ export function startOrderSyncCron() {
 
   const runSync = async () => {
     if (!cronState.isActive) return;
+
+    // Trigger background provider price check when due (respecting configured interval)
+    maybeTriggerBackgroundPriceSync();
 
     // Safety watchdog: If stuck in 'running' for > 40 seconds, force reset to 'idle'
     if (cronState.status === 'running') {
@@ -2349,6 +2620,7 @@ startOrderSyncCron();
 // Get services for landing page & public consumer APIs
 router.get(['/services/public', '/services', '/public/services'], async (req, res) => {
   try {
+    maybeTriggerBackgroundPriceSync();
     const list = await db
       .select({
         id: services.id,
@@ -2818,6 +3090,7 @@ async function loadActiveServicesCached(forceRefresh = false) {
 // Combined User Catalog (Categories + Services in a single cached response)
 router.get('/user/catalog', requireAuth, async (req: AuthRequest, res) => {
   try {
+    maybeTriggerBackgroundPriceSync();
     const forceRefresh = req.query.refresh === '1';
     const [activeCategories, activeServices] = await Promise.all([
       loadActiveCategoriesCached(forceRefresh),
@@ -2845,6 +3118,7 @@ router.get('/user/categories', requireAuth, async (req: AuthRequest, res) => {
 // Get User's Services (real-time sync with in-memory cache)
 router.get('/user/services', requireAuth, async (req: AuthRequest, res) => {
   try {
+    maybeTriggerBackgroundPriceSync();
     const forceRefresh = req.query.refresh === '1';
     const activeServices = await loadActiveServicesCached(forceRefresh);
     res.setHeader('Cache-Control', 'no-store, must-revalidate');
@@ -7057,10 +7331,35 @@ router.post('/admin/announcements', requireAdmin, async (req: AuthRequest, res) 
 // Admin: Manage Services
 router.post('/admin/services', requireAdmin, async (req: AuthRequest, res) => {
   try {
-    const { categoryId, name, description, pricePerThousand, minAmount, maxAmount, providerId, providerServiceId, icon } = req.body;
+    const {
+      categoryId,
+      name,
+      description,
+      pricePerThousand,
+      minAmount,
+      maxAmount,
+      providerId,
+      providerServiceId,
+      providerRate,
+      profitPercent,
+      icon,
+    } = req.body;
 
     if (!categoryId || !name || !pricePerThousand) {
       return res.status(400).json({ error: 'Category ID, Name and Price are required.' });
+    }
+
+    const sellingPrice = parseFloat(pricePerThousand);
+    const parsedProvRate =
+      providerRate !== undefined && providerRate !== null && providerRate !== '' && Number.isFinite(Number(providerRate))
+        ? Number(providerRate)
+        : null;
+    let parsedProfit =
+      profitPercent !== undefined && profitPercent !== null && profitPercent !== '' && Number.isFinite(Number(profitPercent))
+        ? Number(profitPercent)
+        : null;
+    if (parsedProfit === null && parsedProvRate && parsedProvRate > 0 && sellingPrice > 0) {
+      parsedProfit = Math.round(((sellingPrice / parsedProvRate) - 1) * 100 * 100) / 100;
     }
 
     const existingServices = await db.select({ sortOrder: services.sortOrder }).from(services);
@@ -7070,11 +7369,13 @@ router.post('/admin/services', requireAdmin, async (req: AuthRequest, res) => {
       categoryId: Number(categoryId),
       name,
       description,
-      pricePerThousand: parseFloat(pricePerThousand),
+      pricePerThousand: sellingPrice,
       minAmount: Number(minAmount || 10),
       maxAmount: Number(maxAmount || 10000),
       providerId: providerId ? Number(providerId) : null,
       providerServiceId: providerServiceId ? String(providerServiceId) : null,
+      providerRate: parsedProvRate,
+      profitPercent: parsedProfit,
       sortOrder: maxSort + 1,
       icon: icon || null,
       status: 'active',
@@ -7553,6 +7854,7 @@ router.post('/admin/services/import-bulk', requireAdmin, async (req: AuthRequest
     }
 
     const multiplier = parseFloat(priceMultiplier) || 1.0;
+    const derivedProfitPercent = Math.round(((multiplier - 1) * 100) * 100) / 100;
 
     // Fetch existing categories to reuse them
     const existingCategories = await db.select().from(categories);
@@ -7594,6 +7896,8 @@ router.post('/admin/services/import-bulk', requireAdmin, async (req: AuthRequest
         maxAmount: Number(item.max || 10000),
         providerId: Number(providerId),
         providerServiceId: String(item.service),
+        providerRate: originalRate > 0 ? originalRate : null,
+        profitPercent: derivedProfitPercent,
         status: 'active',
       }).returning();
 
@@ -7671,7 +7975,8 @@ router.post('/admin/services/seller-sync', requireAdmin, async (req: AuthRequest
       categoryMap.set(cat.name.toLowerCase().trim(), cat.id);
     });
 
-    const markup = 1 + (parseFloat(profitPercentage) || 0) / 100;
+    const profitPct = Math.max(0, parseFloat(profitPercentage) || 0);
+    const markup = 1 + profitPct / 100;
 
     let addedCount = 0;
     let updatedCount = 0;
@@ -7697,7 +8002,7 @@ router.post('/admin/services/seller-sync', requireAdmin, async (req: AuthRequest
 
       // Compute selling price
       const originalRate = parseFloat(remote.rate) || 0;
-      const finalPrice = originalRate * markup;
+      const finalPrice = Math.round(originalRate * markup * 10000) / 10000;
 
       // Handle category check & insertion
       const categoryName = (remote.category || 'Uncategorized').trim();
@@ -7717,10 +8022,12 @@ router.post('/admin/services/seller-sync', requireAdmin, async (req: AuthRequest
 
       if (existing) {
         if (syncScope === 'price_only') {
-          // Update only price & min/max
+          // Update only price, providerRate, profitPercent & min/max
           await db.update(services)
             .set({
               pricePerThousand: finalPrice,
+              providerRate: originalRate > 0 ? originalRate : null,
+              profitPercent: profitPct,
               minAmount: Number(remote.min || 10),
               maxAmount: Number(remote.max || 10000),
             })
@@ -7733,6 +8040,8 @@ router.post('/admin/services/seller-sync', requireAdmin, async (req: AuthRequest
               name: remote.name,
               description: remote.desc || `SMM Provider Service ID: ${remote.service}`,
               pricePerThousand: finalPrice,
+              providerRate: originalRate > 0 ? originalRate : null,
+              profitPercent: profitPct,
               minAmount: Number(remote.min || 10),
               maxAmount: Number(remote.max || 10000),
             })
@@ -7751,6 +8060,8 @@ router.post('/admin/services/seller-sync', requireAdmin, async (req: AuthRequest
             maxAmount: Number(remote.max || 10000),
             providerId: provider.id,
             providerServiceId: remoteIdStr,
+            providerRate: originalRate > 0 ? originalRate : null,
+            profitPercent: profitPct,
             status: 'active',
           });
           addedCount++;
@@ -7760,8 +8071,9 @@ router.post('/admin/services/seller-sync', requireAdmin, async (req: AuthRequest
       }
     }
 
+    await upsertSettingValue('autoPriceSyncDefaultProfit', String(profitPct)).catch(() => {});
     invalidateCatalogCache();
-    await logActivity(req.user?.id || null, 'Seller Sync', `Synced SMM Provider ${provider.name}. Added: ${addedCount}, Updated: ${updatedCount}, Skipped: ${skippedCount}`, req.ip);
+    await logActivity(req.user?.id || null, 'Seller Sync', `Synced SMM Provider ${provider.name} (+${profitPct}% profit). Added: ${addedCount}, Updated: ${updatedCount}, Skipped: ${skippedCount}`, req.ip);
 
     res.json({
       success: true,
@@ -7874,9 +8186,172 @@ router.post('/admin/cron/settings', requireAdmin, async (req: AuthRequest, res) 
   }
 });
 
+// Admin: Get Auto Provider Price & Profit Sync settings & state
+router.get('/admin/price-sync/status', requireAdmin, async (req: AuthRequest, res) => {
+  try {
+    const settingsMap = await getSettingsMap(true);
+    const allServices = await db
+      .select({
+        id: services.id,
+        providerId: services.providerId,
+        providerServiceId: services.providerServiceId,
+        profitPercent: services.profitPercent,
+      })
+      .from(services);
+    const linkedServices = allServices.filter((s) => Boolean(s.providerId && s.providerServiceId));
+    const servicesWithCustomProfit = linkedServices.filter(
+      (s) => s.profitPercent !== null && s.profitPercent !== undefined
+    );
+
+    res.json({
+      success: true,
+      config: {
+        enabled: settingsMap.autoPriceSyncEnabled !== 'false',
+        direction: settingsMap.autoPriceSyncDirection === 'both' ? 'both' : 'increase_only',
+        defaultProfit: parseFloat(settingsMap.autoPriceSyncDefaultProfit || '30') || 30,
+        intervalMinutes: Math.max(1, parseFloat(settingsMap.autoPriceSyncIntervalMinutes || '15') || 15),
+        lastRunAt: settingsMap.autoPriceSyncLastRunAt || (priceSyncState.lastRun ? priceSyncState.lastRun.toISOString() : null),
+      },
+      priceSyncState,
+      linkedServicesCount: linkedServices.length,
+      servicesWithProfitCount: servicesWithCustomProfit.length,
+    });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to retrieve auto price sync status.' });
+  }
+});
+
+// Admin: Update Auto Provider Price & Profit Sync settings
+router.post('/admin/price-sync/settings', requireAdmin, async (req: AuthRequest, res) => {
+  try {
+    const { enabled, direction, defaultProfit, intervalMinutes } = req.body;
+
+    if (enabled !== undefined) {
+      await upsertSettingValue('autoPriceSyncEnabled', Boolean(enabled) ? 'true' : 'false');
+    }
+
+    if (direction !== undefined) {
+      if (direction !== 'increase_only' && direction !== 'both') {
+        return res.status(400).json({ error: 'Direction must be "increase_only" or "both".' });
+      }
+      await upsertSettingValue('autoPriceSyncDirection', direction);
+    }
+
+    if (defaultProfit !== undefined) {
+      const parsedProfit = parseFloat(defaultProfit);
+      if (!Number.isFinite(parsedProfit) || parsedProfit < 0 || parsedProfit > 10000) {
+        return res.status(400).json({ error: 'Default profit % must be between 0 and 10000.' });
+      }
+      await upsertSettingValue('autoPriceSyncDefaultProfit', String(parsedProfit));
+    }
+
+    if (intervalMinutes !== undefined) {
+      const parsedInterval = parseFloat(intervalMinutes);
+      if (!Number.isFinite(parsedInterval) || parsedInterval < 1 || parsedInterval > 1440) {
+        return res.status(400).json({ error: 'Sync interval must be between 1 and 1440 minutes.' });
+      }
+      await upsertSettingValue('autoPriceSyncIntervalMinutes', String(parsedInterval));
+    }
+
+    const settingsMap = await getSettingsMap(true);
+    await logActivity(
+      req.user?.id || null,
+      'Auto Price Sync Config',
+      `Updated auto price sync: enabled=${settingsMap.autoPriceSyncEnabled}, direction=${settingsMap.autoPriceSyncDirection}, defaultProfit=${settingsMap.autoPriceSyncDefaultProfit}%, interval=${settingsMap.autoPriceSyncIntervalMinutes}m`,
+      req.ip
+    );
+
+    res.json({
+      success: true,
+      config: {
+        enabled: settingsMap.autoPriceSyncEnabled !== 'false',
+        direction: settingsMap.autoPriceSyncDirection === 'both' ? 'both' : 'increase_only',
+        defaultProfit: parseFloat(settingsMap.autoPriceSyncDefaultProfit || '30') || 30,
+        intervalMinutes: Math.max(1, parseFloat(settingsMap.autoPriceSyncIntervalMinutes || '15') || 15),
+        lastRunAt: settingsMap.autoPriceSyncLastRunAt || (priceSyncState.lastRun ? priceSyncState.lastRun.toISOString() : null),
+      },
+      priceSyncState,
+    });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to update auto price sync settings.' });
+  }
+});
+
+// Admin: Manually trigger Auto Provider Price & Profit Sync right now
+router.post('/admin/price-sync/trigger', requireAdmin, async (req: AuthRequest, res) => {
+  try {
+    const { providerId, direction } = req.body || {};
+    const parsedProvId =
+      providerId !== undefined && providerId !== null && providerId !== '' && Number.isFinite(Number(providerId))
+        ? Number(providerId)
+        : undefined;
+    const forceDirection =
+      direction === 'both' || direction === 'increase_only' ? direction : undefined;
+
+    const result = await syncProviderPrices({
+      providerId: parsedProvId,
+      forceDirection,
+    });
+
+    res.json({
+      success: true,
+      result,
+      priceSyncState,
+    });
+  } catch (error: any) {
+    res.status(500).json({
+      error: error?.message || 'Failed to sync provider prices.',
+      priceSyncState,
+    });
+  }
+});
+
+// Cron / Serverless Webhook endpoint for Auto Price Sync
+router.all('/cron/sync-prices', async (req, res) => {
+  try {
+    const cronSecret = process.env.CRON_SECRET;
+    const isVercelCron = Boolean(process.env.VERCEL && req.headers['x-vercel-cron']);
+    const authHeader = String(req.headers.authorization || '');
+    const tokenVal = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const querySecret = String(req.query.secret || '');
+
+    let authorized = false;
+    if (cronSecret && (tokenVal === cronSecret || querySecret === cronSecret)) {
+      authorized = true;
+    } else if (isVercelCron && !cronSecret) {
+      authorized = true;
+    } else if (tokenVal) {
+      // Allow authenticated admins to call this endpoint as well
+      await new Promise<void>((resolve) => {
+        requireAdmin(req as AuthRequest, res, () => {
+          authorized = true;
+          resolve();
+        });
+      });
+      if (res.headersSent) return;
+    }
+
+    if (!authorized) {
+      return res.status(401).json({ error: 'Unauthorized cron request.' });
+    }
+
+    const settingsMap = await getSettingsMap(true);
+    const forceRun = req.query.force === '1';
+    if (settingsMap.autoPriceSyncEnabled === 'false' && !forceRun) {
+      return res.json({ success: true, skipped: true, reason: 'Auto price sync is disabled.' });
+    }
+
+    const result = await syncProviderPrices();
+    res.json({ success: true, ...result, priceSyncState });
+  } catch (error: any) {
+    res.status(500).json({ error: error?.message || 'Cron price sync failed.' });
+  }
+});
+
 // Admin: Get complete services list (with provider credentials)
 router.get('/admin/services', requireAdmin, async (req: AuthRequest, res) => {
   try {
+    maybeTriggerBackgroundPriceSync();
     const list = await db
       .select({
         id: services.id,
@@ -7889,6 +8364,8 @@ router.get('/admin/services', requireAdmin, async (req: AuthRequest, res) => {
         status: services.status,
         providerId: services.providerId,
         providerServiceId: services.providerServiceId,
+        providerRate: services.providerRate,
+        profitPercent: services.profitPercent,
         sortOrder: services.sortOrder,
         icon: services.icon,
         categoryName: categories.name,
@@ -7946,7 +8423,21 @@ router.post('/admin/services/reorder', requireAdmin, async (req: AuthRequest, re
 router.put('/admin/services/:id', requireAdmin, async (req: AuthRequest, res) => {
   try {
     const srvId = parseInt(req.params.id);
-    const { categoryId, name, description, pricePerThousand, minAmount, maxAmount, providerId, providerServiceId, status, sortOrder, icon } = req.body;
+    const {
+      categoryId,
+      name,
+      description,
+      pricePerThousand,
+      minAmount,
+      maxAmount,
+      providerId,
+      providerServiceId,
+      providerRate,
+      profitPercent,
+      status,
+      sortOrder,
+      icon,
+    } = req.body;
 
     const existing = await db
       .select()
@@ -7968,6 +8459,18 @@ router.put('/admin/services/:id', requireAdmin, async (req: AuthRequest, res) =>
     if (status !== undefined) updateFields.status = status;
     if (sortOrder !== undefined) updateFields.sortOrder = typeof sortOrder === 'number' ? sortOrder : (parseInt(sortOrder) || 0);
     if (icon !== undefined) updateFields.icon = icon || null;
+    if (providerRate !== undefined) {
+      updateFields.providerRate =
+        providerRate !== null && providerRate !== '' && Number.isFinite(Number(providerRate))
+          ? Number(providerRate)
+          : null;
+    }
+    if (profitPercent !== undefined) {
+      updateFields.profitPercent =
+        profitPercent !== null && profitPercent !== '' && Number.isFinite(Number(profitPercent))
+          ? Number(profitPercent)
+          : null;
+    }
     
     // Support linking to provider
     updateFields.providerId = providerId ? Number(providerId) : null;

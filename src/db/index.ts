@@ -73,6 +73,10 @@ const defaultSettingsList = [
   { key: 'inrToUsdRate', value: '0.012' },
   { key: 'inrToEurRate', value: '0.011' },
   { key: 'inrToPkrRate', value: '3.32' },
+  { key: 'autoPriceSyncEnabled', value: 'true' },
+  { key: 'autoPriceSyncDirection', value: 'increase_only' },
+  { key: 'autoPriceSyncDefaultProfit', value: '30' },
+  { key: 'autoPriceSyncIntervalMinutes', value: '15' },
 ];
 
 let nextEntityId = 100;
@@ -1076,6 +1080,8 @@ export async function ensureSchemaReady(rawQueryFn: (sql: string) => Promise<any
       `CREATE TABLE IF NOT EXISTS services (id SERIAL PRIMARY KEY, category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE, name TEXT NOT NULL, description TEXT, price_per_thousand DOUBLE PRECISION NOT NULL, min_amount INTEGER NOT NULL DEFAULT 10, max_amount INTEGER NOT NULL DEFAULT 10000, status TEXT NOT NULL DEFAULT 'active', provider_id INTEGER REFERENCES providers(id) ON DELETE SET NULL, provider_service_id TEXT, sort_order INTEGER NOT NULL DEFAULT 0, icon TEXT, created_at TIMESTAMP NOT NULL DEFAULT NOW())`,
       `ALTER TABLE services ADD COLUMN IF NOT EXISTS sort_order INTEGER NOT NULL DEFAULT 0`,
       `ALTER TABLE services ADD COLUMN IF NOT EXISTS icon TEXT`,
+      `ALTER TABLE services ADD COLUMN IF NOT EXISTS provider_rate DOUBLE PRECISION`,
+      `ALTER TABLE services ADD COLUMN IF NOT EXISTS profit_percent DOUBLE PRECISION`,
       `CREATE TABLE IF NOT EXISTS orders (id SERIAL PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, service_id INTEGER REFERENCES services(id) ON DELETE SET NULL, service_name TEXT, link TEXT NOT NULL, quantity INTEGER NOT NULL, charge DOUBLE PRECISION NOT NULL, status TEXT NOT NULL DEFAULT 'pending', start_count INTEGER NOT NULL DEFAULT 0, remains INTEGER NOT NULL DEFAULT 0, provider_order_id TEXT, refill_status TEXT NOT NULL DEFAULT 'none', created_at TIMESTAMP NOT NULL DEFAULT NOW())`,
       `ALTER TABLE orders ADD COLUMN IF NOT EXISTS service_name TEXT`,
       `ALTER TABLE orders ADD COLUMN IF NOT EXISTS refill_status TEXT NOT NULL DEFAULT 'none'`,
