@@ -2,17 +2,15 @@ import React from 'react';
 import { motion } from 'motion/react';
 import {
   Sparkles, 
-  Zap, 
   Star, 
   Heart, 
   Users, 
   Eye, 
   MessageSquare, 
   Globe, 
-  Share2
+  Video
 } from 'lucide-react';
 import {
-  TikTokIcon,
   TikTokColorIcon,
   SpotifyIcon,
   TwitterXIcon,
@@ -43,8 +41,16 @@ export const ServiceCategoryIcon: React.FC<ServiceCategoryIconProps> = ({
   size = 'md',
   animated = true,
 }) => {
-  // If a custom image URL is provided
-  if (icon && (icon.startsWith('http://') || icon.startsWith('https://'))) {
+  const trimmedIcon = (icon || '').trim();
+
+  // If a custom image URL or data URL is provided
+  if (
+    trimmedIcon &&
+    (trimmedIcon.startsWith('http://') ||
+      trimmedIcon.startsWith('https://') ||
+      trimmedIcon.startsWith('data:image/') ||
+      trimmedIcon.startsWith('/'))
+  ) {
     return (
       <motion.div
         animate={animated ? { scale: [1, 1.08, 1] } : {}}
@@ -52,7 +58,7 @@ export const ServiceCategoryIcon: React.FC<ServiceCategoryIconProps> = ({
         className="relative flex items-center justify-center shrink-0"
       >
         <img
-          src={icon}
+          src={trimmedIcon}
           alt=""
           className={`object-contain rounded-md ${
             size === 'sm' ? 'w-4 h-4' : size === 'lg' ? 'w-7 h-7' : 'w-5 h-5'
@@ -63,20 +69,26 @@ export const ServiceCategoryIcon: React.FC<ServiceCategoryIconProps> = ({
     );
   }
 
-  // If custom emoji is provided
-  if (icon && icon.trim().length <= 2) {
+  // If custom emoji / symbol is provided (handles multi-codepoint emojis cleanly)
+  const isAsciiWord = /^[a-z0-9_-]+$/i.test(trimmedIcon);
+  if (
+    trimmedIcon &&
+    !isAsciiWord &&
+    ([...trimmedIcon].length <= 3 || /\p{Extended_Pictographic}/u.test(trimmedIcon))
+  ) {
     return (
       <motion.span
         animate={animated ? { scale: [1, 1.15, 1], rotate: [0, 5, -5, 0] } : {}}
         transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
         className="text-base leading-none select-none inline-block shrink-0"
       >
-        {icon.trim()}
+        {trimmedIcon}
       </motion.span>
     );
   }
 
-  const text = (name || icon || '').toLowerCase();
+  // Always prioritize explicit `icon` before falling back to `name`
+  const text = (trimmedIcon || name || '').toLowerCase().trim();
 
   const iconSizes = {
     sm: 'w-4 h-4',
@@ -105,7 +117,7 @@ export const ServiceCategoryIcon: React.FC<ServiceCategoryIconProps> = ({
   }
 
   // 2. INSTAGRAM (Authentic Instagram Camera with Radiant Magenta Gradient Glow)
-  if (text.includes('instagram') || text.includes('ig ') || text.includes('insta')) {
+  if (text.includes('instagram') || text === 'ig' || text.includes('ig ') || text.includes('insta')) {
     return (
       <motion.div
         animate={animated ? { 
@@ -126,7 +138,7 @@ export const ServiceCategoryIcon: React.FC<ServiceCategoryIconProps> = ({
   }
 
   // 3. YOUTUBE (Authentic YouTube Red Rounded Play Logo)
-  if (text.includes('youtube') || text.includes('yt ') || text.includes('subscribe')) {
+  if (text.includes('youtube') || text === 'yt' || text.includes('yt ') || text.includes('subscribe')) {
     return (
       <motion.div
         animate={animated ? { 
@@ -146,7 +158,7 @@ export const ServiceCategoryIcon: React.FC<ServiceCategoryIconProps> = ({
   }
 
   // 4. TELEGRAM (Authentic Telegram Paper Plane with Sky Blue Float)
-  if (text.includes('telegram') || text.includes('tg ') || text.includes('channel')) {
+  if (text.includes('telegram') || text === 'tg' || text.includes('tg ') || text.includes('channel')) {
     return (
       <motion.div
         animate={animated ? { 
@@ -225,8 +237,21 @@ export const ServiceCategoryIcon: React.FC<ServiceCategoryIconProps> = ({
     );
   }
 
-  // 7. TWITTER / 𝕏 (Authentic 𝕏 Geometric Modern Logo)
-  if (text.includes('twitter') || text.includes('thread') || text.includes(' x ') || text.includes('𝕏')) {
+  // 7. THREADS (Check before Twitter so 'threads' is never hijacked by Twitter)
+  if (text.includes('threads') || text === 'thread') {
+    return (
+      <motion.div
+        animate={animated ? { scale: [1, 1.1, 1] } : {}}
+        transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
+        className={`flex items-center justify-center text-gray-900 dark:text-white shrink-0 ${className}`}
+      >
+        <ThreadsIcon className={`${iconSizes[size]}`} />
+      </motion.div>
+    );
+  }
+
+  // 8. TWITTER / 𝕏 (Authentic 𝕏 Geometric Modern Logo)
+  if (text.includes('twitter') || text === 'x' || text.includes(' x ') || text.includes('𝕏')) {
     return (
       <motion.div
         animate={animated ? { 
@@ -246,7 +271,7 @@ export const ServiceCategoryIcon: React.FC<ServiceCategoryIconProps> = ({
     );
   }
 
-  // 8. WHATSAPP
+  // 9. WHATSAPP
   if (text.includes('whatsapp')) {
     return (
       <motion.div
@@ -259,7 +284,7 @@ export const ServiceCategoryIcon: React.FC<ServiceCategoryIconProps> = ({
     );
   }
 
-  // 9. SNAPCHAT
+  // 10. SNAPCHAT
   if (text.includes('snapchat')) {
     return (
       <motion.div
@@ -272,7 +297,7 @@ export const ServiceCategoryIcon: React.FC<ServiceCategoryIconProps> = ({
     );
   }
 
-  // 10. DISCORD
+  // 11. DISCORD
   if (text.includes('discord')) {
     return (
       <motion.div
@@ -285,7 +310,7 @@ export const ServiceCategoryIcon: React.FC<ServiceCategoryIconProps> = ({
     );
   }
 
-  // 11. LINKEDIN
+  // 12. LINKEDIN
   if (text.includes('linkedin')) {
     return (
       <motion.div
@@ -294,19 +319,6 @@ export const ServiceCategoryIcon: React.FC<ServiceCategoryIconProps> = ({
         className={`flex items-center justify-center text-[#0A66C2] shrink-0 ${className}`}
       >
         <LinkedInIcon className={`${iconSizes[size]}`} />
-      </motion.div>
-    );
-  }
-
-  // 12. THREADS
-  if (text.includes('threads')) {
-    return (
-      <motion.div
-        animate={animated ? { scale: [1, 1.1, 1] } : {}}
-        transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
-        className={`flex items-center justify-center text-gray-900 dark:text-white shrink-0 ${className}`}
-      >
-        <ThreadsIcon className={`${iconSizes[size]}`} />
       </motion.div>
     );
   }
@@ -324,7 +336,63 @@ export const ServiceCategoryIcon: React.FC<ServiceCategoryIconProps> = ({
     );
   }
 
-  // 14. FOLLOWERS / MEMBERS
+  // 14. WEBSITE / TRAFFIC / GLOBE
+  if (text === 'globe' || text.includes('website') || text.includes('traffic')) {
+    return (
+      <motion.div
+        animate={animated ? { scale: [1, 1.1, 1] } : {}}
+        transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
+        className={`flex items-center justify-center text-purple-400 shrink-0 ${className}`}
+      >
+        <Globe className={`${iconSizes[size]} stroke-[2.3]`} />
+      </motion.div>
+    );
+  }
+
+  // 15. VIP / PREMIUM / SPARKLES
+  if (text === 'sparkles' || text.includes('vip') || text.includes('premium')) {
+    return (
+      <motion.div
+        animate={animated ? { 
+          scale: [1, 1.15, 1],
+          rotate: [0, 15, -15, 0],
+          filter: ['drop-shadow(0 0 2px rgba(251,191,36,0.4))', 'drop-shadow(0 0 6px rgba(251,191,36,0.8))', 'drop-shadow(0 0 2px rgba(251,191,36,0.4))']
+        } : {}}
+        transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
+        className={`flex items-center justify-center text-amber-400 shrink-0 ${className}`}
+      >
+        <Sparkles className={`${iconSizes[size]} stroke-[2.3]`} />
+      </motion.div>
+    );
+  }
+
+  // 16. FAVORITES / STAR
+  if (text === 'star' || text.includes('fav')) {
+    return (
+      <motion.div
+        animate={animated ? { scale: [1, 1.14, 1] } : {}}
+        transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
+        className={`flex items-center justify-center text-yellow-400 shrink-0 ${className}`}
+      >
+        <Star className={`${iconSizes[size]} stroke-[2.3]`} />
+      </motion.div>
+    );
+  }
+
+  // 17. VIDEO SERVICES
+  if (text === 'video' || text.includes('video')) {
+    return (
+      <motion.div
+        animate={animated ? { scale: [1, 1.12, 1] } : {}}
+        transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
+        className={`flex items-center justify-center text-emerald-400 shrink-0 ${className}`}
+      >
+        <Video className={`${iconSizes[size]} stroke-[2.3]`} />
+      </motion.div>
+    );
+  }
+
+  // 18. FOLLOWERS / MEMBERS
   if (text.includes('follower') || text.includes('subscriber') || text.includes('member')) {
     return (
       <motion.div
@@ -337,7 +405,7 @@ export const ServiceCategoryIcon: React.FC<ServiceCategoryIconProps> = ({
     );
   }
 
-  // 15. LIKES / HEARTS
+  // 19. LIKES / HEARTS
   if (text.includes('like') || text.includes('heart') || text.includes('react')) {
     return (
       <motion.div
@@ -353,7 +421,7 @@ export const ServiceCategoryIcon: React.FC<ServiceCategoryIconProps> = ({
     );
   }
 
-  // 16. VIEWS / WATCH
+  // 20. VIEWS / WATCH
   if (text.includes('view') || text.includes('watch') || text.includes('impression')) {
     return (
       <motion.div
@@ -366,7 +434,7 @@ export const ServiceCategoryIcon: React.FC<ServiceCategoryIconProps> = ({
     );
   }
 
-  // 17. COMMENTS
+  // 21. COMMENTS
   if (text.includes('comment') || text.includes('review')) {
     return (
       <motion.div

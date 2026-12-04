@@ -2755,8 +2755,8 @@ router.get('/user/announcements', requireAuth, async (req: AuthRequest, res) => 
   }
 });
 
-// In-memory cache for ultra-fast instant category & service delivery (sub-millisecond response)
-const CATALOG_CACHE_TTL_MS = 60_000;
+// In-memory cache for ultra-fast instant category & service delivery
+const CATALOG_CACHE_TTL_MS = 10_000;
 let cachedCategoriesList: any[] | null = null;
 let cachedCategoriesTimestamp = 0;
 let cachedServicesList: any[] | null = null;
@@ -2815,7 +2815,7 @@ async function loadActiveServicesCached(forceRefresh = false) {
   return activeServices;
 }
 
-// Combined User Catalog (Categories + Services in a single sub-millisecond cached response)
+// Combined User Catalog (Categories + Services in a single cached response)
 router.get('/user/catalog', requireAuth, async (req: AuthRequest, res) => {
   try {
     const forceRefresh = req.query.refresh === '1';
@@ -2823,7 +2823,7 @@ router.get('/user/catalog', requireAuth, async (req: AuthRequest, res) => {
       loadActiveCategoriesCached(forceRefresh),
       loadActiveServicesCached(forceRefresh),
     ]);
-    res.setHeader('Cache-Control', 'private, max-age=15, stale-while-revalidate=60');
+    res.setHeader('Cache-Control', 'no-store, must-revalidate');
     res.json({ categories: activeCategories, services: activeServices });
   } catch (error) {
     res.status(500).json({ error: 'Failed to retrieve catalog.' });
@@ -2835,7 +2835,7 @@ router.get('/user/categories', requireAuth, async (req: AuthRequest, res) => {
   try {
     const forceRefresh = req.query.refresh === '1';
     const activeCategories = await loadActiveCategoriesCached(forceRefresh);
-    res.setHeader('Cache-Control', 'private, max-age=15, stale-while-revalidate=60');
+    res.setHeader('Cache-Control', 'no-store, must-revalidate');
     res.json(activeCategories);
   } catch (error) {
     res.status(500).json({ error: 'Failed to retrieve categories.' });
@@ -2847,7 +2847,7 @@ router.get('/user/services', requireAuth, async (req: AuthRequest, res) => {
   try {
     const forceRefresh = req.query.refresh === '1';
     const activeServices = await loadActiveServicesCached(forceRefresh);
-    res.setHeader('Cache-Control', 'private, max-age=15, stale-while-revalidate=60');
+    res.setHeader('Cache-Control', 'no-store, must-revalidate');
     res.json(activeServices);
   } catch (error) {
     res.status(500).json({ error: 'Failed to retrieve services.' });
@@ -7186,28 +7186,44 @@ router.post('/admin/categories/reorder', requireAdmin, async (req: AuthRequest, 
 });
 
 // Admin: Update Category
-router.put('/admin/categories/:id', requireAdmin, async (req: AuthRequest, res) => {
+const handleAdminUpdateCategory = async (req: AuthRequest, res: any) => {
   try {
-    const catId = parseInt(req.params.id);
+    const catId = parseInt(req.params.id, 10);
     if (isNaN(catId)) return res.status(400).json({ error: 'Invalid Category ID' });
 
     const { name, status, sortOrder, icon } = req.body;
-    
-    const updateData: any = {};
-    if (name !== undefined) updateData.name = name;
-    if (status !== undefined) updateData.status = status;
-    if (sortOrder !== undefined) updateData.sortOrder = typeof sortOrder === 'number' ? sortOrder : (parseInt(sortOrder) || 0);
-    if (icon !== undefined) updateData.icon = icon;
 
-    await db.update(categories).set(updateData).where(eq(categories.id, catId));
+    const updateData: any = {};
+    if (name !== undefined) {
+      const trimmedName = String(name).trim();
+      if (!trimmedName) return res.status(400).json({ error: 'Category name is required.' });
+      updateData.name = trimmedName;
+    }
+    if (status !== undefined) updateData.status = status;
+    if (sortOrder !== undefined) updateData.sortOrder = typeof sortOrder === 'number' ? sortOrder : (parseInt(sortOrder, 10) || 0);
+    if (icon !== undefined) {
+      updateData.icon = typeof icon === 'string' ? (icon.trim() || null) : icon;
+    }
+
+    const updated = await db
+      .update(categories)
+      .set(updateData)
+      .where(eq(categories.id, catId))
+      .returning();
+
+    if (!updated || updated.length === 0) {
+      return res.status(404).json({ error: 'Category not found.' });
+    }
 
     invalidateCatalogCache();
-    res.json({ success: true });
+    res.json({ success: true, category: updated[0] });
   } catch (error) {
     console.error('Failed to update category:', error);
     res.status(500).json({ error: 'Failed to update category.' });
   }
-});
+};
+router.put('/admin/categories/:id', requireAdmin, handleAdminUpdateCategory);
+router.patch('/admin/categories/:id', requireAdmin, handleAdminUpdateCategory);
 
 // Admin: Get Support Tickets
 router.get('/admin/tickets', requireAdmin, async (req: AuthRequest, res) => {

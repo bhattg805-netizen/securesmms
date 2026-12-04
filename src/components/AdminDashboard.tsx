@@ -1152,20 +1152,50 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
   const handleUpdateCategory = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingCategory || !editingCategoryName.trim()) return;
+    const cleanName = editingCategoryName.trim();
+    const cleanIcon = editingCategoryIcon.trim() || null;
+    const targetId = editingCategory.id;
     setLoading(true);
     try {
-      const res = await fetch(`/api/admin/categories/${editingCategory.id}`, {
+      const res = await fetch(getApiUrl(`/api/admin/categories/${targetId}`), {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          name: editingCategoryName,
-          icon: editingCategoryIcon || null,
+          name: cleanName,
+          icon: cleanIcon,
         }),
       });
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
+        const updatedCat = data?.category;
+        const nextCats = (categoriesRef.current.length > 0 ? categoriesRef.current : categories).map((c) =>
+          c.id === targetId
+            ? {
+                ...c,
+                ...(updatedCat || {}),
+                name: updatedCat?.name ?? cleanName,
+                icon: updatedCat !== undefined ? updatedCat.icon : cleanIcon,
+              }
+            : c
+        );
+        categoriesRef.current = nextCats;
+        setCategories(nextCats);
+
+        const nextSrvs = (servicesRef.current.length > 0 ? servicesRef.current : services).map((s) =>
+          s.categoryId === targetId
+            ? {
+                ...s,
+                categoryName: updatedCat?.name ?? cleanName,
+                categoryIcon: updatedCat !== undefined ? updatedCat.icon : cleanIcon,
+              }
+            : s
+        );
+        servicesRef.current = nextSrvs;
+        setServices(nextSrvs);
+
         showSuccess('Category updated successfully!');
         setEditingCategory(null);
         setEditingCategoryName('');
@@ -1173,8 +1203,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
         notifyCatalogChanged();
         fetchAdminData();
       } else {
-        const data = await res.json();
-        showError(data.error || 'Failed to update category.');
+        showError(data?.error || 'Failed to update category.');
       }
     } catch (err) {
       showError('Failed to update category.');
@@ -4737,8 +4766,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
         {/* Edit Category Modal */}
         {editingCategory && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in">
-            <div className="relative w-full max-w-md p-6 bg-[#0e1325] border border-white/10 rounded-2xl shadow-2xl">
-              <h3 className="text-lg font-bold text-white mb-4">Edit Category</h3>
+            <div className="relative w-full max-w-md max-h-[90vh] overflow-y-auto p-6 bg-[#0e1325] border border-white/10 rounded-2xl shadow-2xl">
+              <div className="flex items-center justify-between gap-3 mb-4">
+                <div className="flex items-center space-x-2.5 min-w-0">
+                  <div className="flex items-center justify-center w-8 h-8 rounded-xl bg-white/5 border border-white/10 flex-shrink-0">
+                    {getCategoryIcon(editingCategoryIcon, editingCategoryName, 'w-4 h-4')}
+                  </div>
+                  <h3 className="text-lg font-bold text-white truncate">Edit Category</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditingCategory(null)}
+                  className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/10 transition-colors"
+                  aria-label="Close Edit Category modal"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
               <form onSubmit={handleUpdateCategory} className="space-y-4">
                 <div>
                   <label className="block text-xs font-bold text-gray-400 uppercase tracking-wide mb-2">Category Name</label>
@@ -4758,7 +4802,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                       <button
                         type="button"
                         onClick={() => setEditingCategoryIcon('')}
-                        className="text-[10px] text-purple-400 hover:underline"
+                        className="text-[10px] text-purple-400 hover:underline cursor-pointer"
                       >
                         Clear
                       </button>
@@ -4768,15 +4812,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                   {/* Presets Grid */}
                   <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 mb-2.5">
                     {PRESET_ICONS.map((preset) => {
-                      const isSelected = editingCategoryIcon === preset.id;
+                      const isSelected = editingCategoryIcon.trim().toLowerCase() === preset.id;
                       return (
                         <button
                           key={preset.id}
                           type="button"
                           onClick={() => setEditingCategoryIcon(preset.id)}
-                          className={`flex flex-col items-center justify-center p-1.5 rounded-lg border transition-all text-center ${
+                          className={`flex flex-col items-center justify-center p-1.5 rounded-lg border transition-all text-center cursor-pointer ${
                             isSelected 
-                              ? 'bg-purple-600/20 border-purple-500 text-white' 
+                              ? 'bg-purple-600/20 border-purple-500 text-white ring-1 ring-purple-500/40' 
                               : 'bg-[#0b101f] border-white/5 text-gray-400 hover:border-white/15 hover:text-white'
                           }`}
                         >
@@ -4800,15 +4844,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                   <button
                     type="button"
                     onClick={() => setEditingCategory(null)}
-                    className="px-4 py-2 bg-white/5 hover:bg-white/10 text-gray-300 text-xs font-bold rounded-xl transition-all"
+                    className="px-4 py-2 bg-white/5 hover:bg-white/10 text-gray-300 text-xs font-bold rounded-xl transition-all cursor-pointer"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold rounded-xl transition-all"
+                    disabled={loading}
+                    className="px-4 py-2 bg-purple-600 hover:bg-purple-500 disabled:opacity-60 text-white text-xs font-bold rounded-xl transition-all cursor-pointer"
                   >
-                    Save Changes
+                    {loading ? 'Saving...' : 'Save Changes'}
                   </button>
                 </div>
               </form>

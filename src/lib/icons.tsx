@@ -57,11 +57,19 @@ export function getCategoryIcon(
   categoryName?: string, 
   className = 'w-4 h-4'
 ): React.ReactNode {
-  // 1. If we have a custom URL (image)
-  if (iconValue && (iconValue.startsWith('http://') || iconValue.startsWith('https://'))) {
+  const trimmedIcon = (iconValue || '').trim();
+
+  // 1. If we have a custom URL (image) or data URI
+  if (
+    trimmedIcon &&
+    (trimmedIcon.startsWith('http://') ||
+      trimmedIcon.startsWith('https://') ||
+      trimmedIcon.startsWith('data:image/') ||
+      trimmedIcon.startsWith('/'))
+  ) {
     return (
       <img 
-        src={iconValue} 
+        src={trimmedIcon} 
         alt="" 
         className={`${className} object-contain rounded-sm`} 
         referrerPolicy="no-referrer"
@@ -69,25 +77,30 @@ export function getCategoryIcon(
     );
   }
 
-  // 2. If we have a single character or emoji
-  if (iconValue && iconValue.trim().length <= 2) {
-    return <span className="inline-block text-sm leading-none font-sans">{iconValue.trim()}</span>;
+  // 2. If we have a custom emoji or symbol (handles multi-codepoint emojis)
+  const isAsciiWord = /^[a-z0-9_-]+$/i.test(trimmedIcon);
+  if (
+    trimmedIcon &&
+    !isAsciiWord &&
+    ([...trimmedIcon].length <= 3 || /\p{Extended_Pictographic}/u.test(trimmedIcon))
+  ) {
+    return <span className="inline-block text-sm leading-none font-sans">{trimmedIcon}</span>;
   }
 
-  // 3. Normalize search key
-  const key = (iconValue || categoryName || '').toLowerCase().trim();
+  // 3. Normalize search key (explicit icon takes precedence over category name)
+  const key = (trimmedIcon || categoryName || '').toLowerCase().trim();
 
   // 4. Map key to corresponding authentic brand icons with smooth hover animation
   if (key.includes('tiktok') || key.includes('tik tok')) {
     return <TikTokColorIcon className={`${className} transition-transform duration-200 hover:scale-115 shrink-0`} />;
   }
-  if (key.includes('instagram') || key === 'ig' || key.includes('insta')) {
+  if (key.includes('instagram') || key === 'ig' || key.includes('ig ') || key.includes('insta')) {
     return <InstagramIcon className={`${className} text-[#E1306C] transition-transform duration-200 hover:scale-115 shrink-0`} />;
   }
-  if (key.includes('youtube') || key === 'yt' || key.includes('subscribe')) {
+  if (key.includes('youtube') || key === 'yt' || key.includes('yt ') || key.includes('subscribe')) {
     return <YouTubeIcon className={`${className} text-[#FF0000] transition-transform duration-200 hover:scale-115 shrink-0`} />;
   }
-  if (key.includes('telegram') || key === 'tg' || key.includes('channel')) {
+  if (key.includes('telegram') || key === 'tg' || key.includes('tg ') || key.includes('channel')) {
     return <TelegramIcon className={`${className} text-[#229ED9] transition-transform duration-200 hover:scale-115 shrink-0`} />;
   }
   if (
@@ -114,7 +127,10 @@ export function getCategoryIcon(
   if (key.includes('spotify') || key.includes('podcast') || key.includes('music')) {
     return <SpotifyIcon className={`${className} text-[#1DB954] transition-transform duration-200 hover:scale-115 shrink-0`} />;
   }
-  if (key.includes('twitter') || key === 'x' || key.includes('thread') || key.includes('𝕏')) {
+  if (key.includes('threads') || key === 'thread') {
+    return <ThreadsIcon className={`${className} text-gray-900 dark:text-white transition-transform duration-200 hover:scale-115 shrink-0`} />;
+  }
+  if (key.includes('twitter') || key === 'x' || key.includes(' x ') || key.includes('𝕏')) {
     return <TwitterXIcon className={`${className} text-gray-900 dark:text-gray-100 transition-transform duration-200 hover:scale-115 shrink-0`} />;
   }
   if (key.includes('whatsapp')) {
@@ -129,11 +145,11 @@ export function getCategoryIcon(
   if (key.includes('linkedin')) {
     return <LinkedInIcon className={`${className} text-[#0A66C2] transition-transform duration-200 hover:scale-115 shrink-0`} />;
   }
-  if (key.includes('threads')) {
-    return <ThreadsIcon className={`${className} text-gray-900 dark:text-white transition-transform duration-200 hover:scale-115 shrink-0`} />;
-  }
   if (key.includes('twitch')) {
     return <TwitchIcon className={`${className} text-[#9146FF] transition-transform duration-200 hover:scale-115 shrink-0`} />;
+  }
+  if (key === 'globe' || key.includes('website') || key.includes('traffic')) {
+    return <Globe className={`${className} text-purple-400 transition-transform duration-200 hover:scale-115 shrink-0`} />;
   }
   if (key.includes('vip') || key.includes('premium') || key.includes('sparkles')) {
     return <Sparkles className={`${className} text-amber-400 transition-transform duration-200 hover:scale-115 shrink-0`} />;
