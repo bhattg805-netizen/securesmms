@@ -117,11 +117,11 @@ export const LoginPlatformMarquee: React.FC = () => {
     <section className="w-full relative py-3 sm:py-6 overflow-hidden select-none touch-pan-y">
       {/* Subtle edge fade gradient masks for high-end polish */}
       <div
-        className="pointer-events-none absolute inset-y-0 left-0 w-5 sm:w-20 md:w-32 bg-gradient-to-r from-[#FAF7EE] via-[#FAF7EE]/85 to-transparent z-10"
+        className="pointer-events-none absolute inset-y-0 left-0 w-5 sm:w-20 md:w-32 bg-gradient-to-r from-black via-black/85 to-transparent z-10"
         aria-hidden="true"
       />
       <div
-        className="pointer-events-none absolute inset-y-0 right-0 w-5 sm:w-20 md:w-32 bg-gradient-to-l from-[#FAF7EE] via-[#FAF7EE]/85 to-transparent z-10"
+        className="pointer-events-none absolute inset-y-0 right-0 w-5 sm:w-20 md:w-32 bg-gradient-to-l from-black via-black/85 to-transparent z-10"
         aria-hidden="true"
       />
 
@@ -131,7 +131,7 @@ export const LoginPlatformMarquee: React.FC = () => {
           {marqueeItems.map((platform, idx) => (
             <div
               key={`${platform.id}-${idx}`}
-              className="inline-flex items-center space-x-2 sm:space-x-3 px-3 py-1.5 sm:px-4.5 sm:py-2.5 rounded-full bg-[#FFFDF9]/95 backdrop-blur-sm border border-[#EAE3D2] shadow-[0_3px_12px_-2px_rgba(0,0,0,0.04)] hover:border-red-300 hover:shadow-md transition-all duration-200 cursor-default flex-shrink-0 group"
+              className="inline-flex items-center space-x-2 sm:space-x-3 px-3 py-1.5 sm:px-4.5 sm:py-2.5 rounded-full bg-[#111111]/95 backdrop-blur-sm border border-zinc-800 shadow-md shadow-black/50 hover:border-red-500/40 transition-all duration-200 cursor-default flex-shrink-0 group"
             >
               {/* Platform Brand Icon */}
               <div
@@ -141,12 +141,12 @@ export const LoginPlatformMarquee: React.FC = () => {
               </div>
 
               {/* Platform Name */}
-              <span className="font-bold text-stone-900 text-xs sm:text-sm tracking-tight whitespace-nowrap font-sans">
+              <span className="font-bold text-zinc-100 text-xs sm:text-sm tracking-tight whitespace-nowrap font-sans">
                 {platform.name}
               </span>
 
               {/* Platform Count Badge */}
-              <span className="text-[10px] sm:text-xs font-bold text-stone-600 bg-[#F5F0E4] group-hover:bg-red-50 group-hover:text-red-600 transition-colors px-2 py-0.5 sm:px-2.5 rounded-full font-mono">
+              <span className="text-[10px] sm:text-xs font-bold text-zinc-300 bg-zinc-900 border border-zinc-800 group-hover:bg-red-950/60 group-hover:text-red-400 group-hover:border-red-500/30 transition-colors px-2 py-0.5 sm:px-2.5 rounded-full font-mono">
                 {platform.count}
               </span>
             </div>

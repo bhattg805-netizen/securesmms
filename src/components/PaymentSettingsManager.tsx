@@ -514,7 +514,7 @@ export const PaymentSettingsManager: React.FC<PaymentSettingsManagerProps> = ({
                     src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(
                       `upi://pay?pa=${panelSettings.bharatpeVpa || 'BHARATPE2H0D0Q1Y4T29351@unitype'}&pn=${encodeURIComponent(
                         panelSettings.bharatpeMerchantName || 'PRIYA'
-                      )}&am=100.00&cu=INR&tn=YouthSMM`
+                      )}&am=100.00&cu=INR&tn=securesmm.in`
                     )}`}
                     alt="BharatPe QR Preview"
                     className="w-full h-full object-contain"
@@ -595,7 +595,7 @@ export const PaymentSettingsManager: React.FC<PaymentSettingsManagerProps> = ({
                     type="text"
                     value={panelSettings.phonepeMerchantName || ''}
                     onChange={e => setPanelSettings({ ...panelSettings, phonepeMerchantName: e.target.value })}
-                    placeholder="YouthSMM PhonePe"
+                    placeholder="securesmm.in PhonePe"
                     className={`w-full px-4 py-2.5 rounded-xl text-xs focus:outline-none transition-colors ${inputBg}`}
                   />
                 </div>
@@ -738,13 +738,13 @@ export const PaymentSettingsManager: React.FC<PaymentSettingsManagerProps> = ({
 
               <div className="w-full bg-white rounded-2xl p-3 flex flex-col items-center shadow-lg text-gray-950 mb-2">
                 <div className="text-xs font-black uppercase tracking-wider mb-2 text-center text-gray-900">
-                  {panelSettings.phonepeMerchantName || 'YouthSMM'}
+                  {panelSettings.phonepeMerchantName || 'securesmm.in'}
                 </div>
                 <div className="w-32 h-32 border border-gray-200 rounded-xl p-1 bg-white flex items-center justify-center">
                   <img
                     src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(
                       `upi://pay?pa=${panelSettings.phonepeVpa || '8795005604@ybl'}&pn=${encodeURIComponent(
-                        panelSettings.phonepeMerchantName || 'YouthSMM'
+                        panelSettings.phonepeMerchantName || 'securesmm.in'
                       )}&cu=INR`
                     )}`}
                     alt="PhonePe QR"
@@ -835,7 +835,7 @@ export const PaymentSettingsManager: React.FC<PaymentSettingsManagerProps> = ({
                       type="text"
                       value={panelSettings.paytmMerchantName || ''}
                       onChange={e => setPanelSettings({ ...panelSettings, paytmMerchantName: e.target.value })}
-                      placeholder="YouthSMM Paytm"
+                      placeholder="securesmm.in Paytm"
                       className={`w-full px-4 py-2.5 rounded-xl text-xs focus:outline-none transition-colors ${inputBg}`}
                     />
                   </div>
@@ -1143,7 +1143,7 @@ export const PaymentSettingsManager: React.FC<PaymentSettingsManagerProps> = ({
                     type="text"
                     value={panelSettings.gpayMerchantName || panelSettings.allUpiMerchantName || ''}
                     onChange={e => setPanelSettings({ ...panelSettings, gpayMerchantName: e.target.value, allUpiMerchantName: e.target.value })}
-                    placeholder="YouthSMM Google Pay"
+                    placeholder="securesmm.in Google Pay"
                     className={`w-full px-4 py-2.5 rounded-xl text-xs focus:outline-none transition-colors ${inputBg}`}
                   />
                 </div>
@@ -1235,7 +1235,7 @@ export const PaymentSettingsManager: React.FC<PaymentSettingsManagerProps> = ({
                 <img
                   src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(
                     `upi://pay?pa=${panelSettings.gpayVpa || '8795005604@okaxis'}&pn=${encodeURIComponent(
-                      panelSettings.gpayMerchantName || 'YouthSMM'
+                      panelSettings.gpayMerchantName || 'securesmm.in'
                     )}&cu=INR`
                   )}`}
                   alt="GPay QR"
@@ -1698,7 +1698,7 @@ export const PaymentSettingsManager: React.FC<PaymentSettingsManagerProps> = ({
                   rows={2}
                   value={
                     panelSettings.cryptoInstructions ||
-                    'Send the exact USDT amount on the selected blockchain network before the invoice expires. Your YouthSMM wallet credits automatically after blockchain confirmation.'
+                    'Send the exact USDT amount on the selected blockchain network before the invoice expires. Your securesmm.in wallet credits automatically after blockchain confirmation.'
                   }
                   onChange={e => setPanelSettings({ ...panelSettings, cryptoInstructions: e.target.value })}
                   className={`w-full px-3.5 py-2.5 rounded-xl border text-xs focus:outline-none ${inputBg}`}

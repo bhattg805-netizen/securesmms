@@ -213,7 +213,7 @@ export async function createPaytmQrCode(params: {
   orderId: string;
 }): Promise<{ upiPayload: string; qrCodeData: string | null }> {
   const cleanVpa = params.vpa.trim();
-  const cleanName = (params.merchantName || 'YouthSMM').trim();
+  const cleanName = (params.merchantName || 'securesmm.in').trim();
   const amtStr = Number(params.amountInr).toFixed(2);
   const upiPayload = `upi://pay?pa=${encodeURIComponent(cleanVpa)}&pn=${encodeURIComponent(cleanName)}&am=${amtStr}&cu=INR&tr=${encodeURIComponent(params.orderId)}&tn=${encodeURIComponent(params.orderId)}`;
   const qrCodeData = await generateQrDataUrl(upiPayload);

@@ -26,12 +26,12 @@ export function normalizeDatabaseUrl(raw?: string): string | undefined {
   // 3. Supabase IPv4 compatibility:
   // Supabase direct connection (db.<ref>.supabase.co:5432) is IPv6-only.
   // When running on Cloud Run, Vercel, or IPv4 networks, route through pooler.
-  if (url.includes('db.esyfiidahljvwjqcvskg.supabase.co')) {
+  if (url.includes('db.gqcmbyzjblqwqiuufaxw.supabase.co')) {
     url = url
-      .replace('postgresql://postgres:', 'postgresql://postgres.esyfiidahljvwjqcvskg:')
-      .replace('postgres://postgres:', 'postgres://postgres.esyfiidahljvwjqcvskg:')
-      .replace('db.esyfiidahljvwjqcvskg.supabase.co:5432', 'aws-0-ap-northeast-2.pooler.supabase.com:6543')
-      .replace('db.esyfiidahljvwjqcvskg.supabase.co', 'aws-0-ap-northeast-2.pooler.supabase.com:6543');
+      .replace('postgresql://postgres:', 'postgresql://postgres.gqcmbyzjblqwqiuufaxw:')
+      .replace('postgres://postgres:', 'postgres://postgres.gqcmbyzjblqwqiuufaxw:')
+      .replace('db.gqcmbyzjblqwqiuufaxw.supabase.co:5432', 'aws-0-ap-northeast-2.pooler.supabase.com:6543')
+      .replace('db.gqcmbyzjblqwqiuufaxw.supabase.co', 'aws-0-ap-northeast-2.pooler.supabase.com:6543');
   } else if (url.includes('pooler.supabase.com:5432') || url.includes('supabase.co:5432')) {
     url = url.replace(':5432', ':6543');
   }
@@ -59,7 +59,7 @@ export const isDatabaseConfigured = Boolean(
 // In-Memory Database Store for offline / local preview operation
 const now = new Date();
 const defaultSettingsList = [
-  { key: 'websiteName', value: 'YouthSMM' },
+  { key: 'websiteName', value: 'securesmm.in' },
   { key: 'defaultLanguage', value: 'en' },
   { key: 'whatsappNumber', value: '8795005604' },
   { key: 'telegramUsername', value: '@securesmmtursted' },
@@ -108,6 +108,26 @@ export const memoryStore: Record<string, any[]> = {
       custom_provider_key: null,
       apiKey: 'ADMIN_TEST_API_KEY_805',
       api_key: 'ADMIN_TEST_API_KEY_805',
+      password: '',
+      createdAt: now,
+      created_at: now,
+    },
+    {
+      id: 2,
+      uid: 'admin-upyashi3114',
+      email: 'upyashi3114@gmail.com',
+      name: 'Upyashi Admin',
+      role: 'admin',
+      balance: 1000.0,
+      status: 'active',
+      customRate: 1.0,
+      custom_rate: 1.0,
+      customProviderUrl: null,
+      custom_provider_url: null,
+      customProviderKey: null,
+      custom_provider_key: null,
+      apiKey: 'ADMIN_TEST_API_KEY_3114',
+      api_key: 'ADMIN_TEST_API_KEY_3114',
       password: '',
       createdAt: now,
       created_at: now,
@@ -1197,7 +1217,7 @@ export const createPool = () => {
     port: parseInt(process.env.SQL_PORT || '5432', 10),
     user: process.env.SQL_USER || process.env.SQL_ADMIN_USER || 'postgres',
     password: process.env.SQL_PASSWORD || process.env.SQL_ADMIN_PASSWORD || '',
-    database: process.env.SQL_DB_NAME || 'youthsmm',
+    database: process.env.SQL_DB_NAME || 'securesmm',
     ssl: process.env.SQL_SSL === 'true' ? { rejectUnauthorized: false } : false,
     connectionTimeoutMillis: 10000,
     max: isServerless ? 1 : 5,

@@ -5,11 +5,11 @@ let supabaseServerClient: SupabaseClient | null = null;
 
 export function getSupabaseServer(): SupabaseClient {
   if (!supabaseServerClient) {
-    const supabaseUrl = process.env.SUPABASE_URL || 'https://esyfiidahljvwjqcvskg.supabase.co';
+    const supabaseUrl = process.env.SUPABASE_URL || 'https://gqcmbyzjblqwqiuufaxw.supabase.co';
     const supabaseKey =
       process.env.SUPABASE_SERVICE_ROLE_KEY ||
       process.env.SUPABASE_KEY ||
-      'sb_publishable_l5cOYgVLDVI2ZgJ3D8O_Yw_7tVanuWj';
+      'sb_publishable_LggRoQijIxNMypqqxXtgpw_Qx82zJtE';
 
     supabaseServerClient = createClient(supabaseUrl, supabaseKey, {
       auth: {

@@ -617,14 +617,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
     bannerBtnText: 'Earn now →',
     bannerBtnLink: 'affiliate',
     dashboardBanners: '',
-    greetingNotice: 'Place a new order in a few taps — orders delivered on YouthSMM | Main SMM Provider.',
+    greetingNotice: 'Place a new order in a few taps — orders delivered on securesmm.in | Main SMM Provider.',
     sidebarAddFundsBtnText: '+ Add funds',
     sidebarLevelNum: 'Level 3',
     sidebarLevelName: 'BRONZE',
     sidebarXpText: '66 / 120 XP',
     sidebarNextXp: 'Next: 54 XP',
     sidebarRewardsLinkText: '🏆 VIEW REWARDS & LEVELS',
-    footerCopyright: '© YouthSMM | Main SMM Provider',
+    footerCopyright: '© securesmm.in | Main SMM Provider',
     childPanelTitle: 'Rent a Child Panel',
     childPanelDescription: 'Start your own automated SMM panel website connected to our provider API',
     childPanelPrice: '₹ 1,500 / month',
@@ -641,14 +641,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
 
     phonepeTitle: 'PhonePe Only',
     phonepeVpa: '8795005604@ybl',
-    phonepeMerchantName: 'YouthSMM PhonePe',
+    phonepeMerchantName: 'securesmm.in PhonePe',
     phonepeQrUrl: '',
     phonepeInstructions: 'Scan using PhonePe App for fast settlement.',
 
     phonepeBonusStatus: 'enabled',
     phonepeBonusTitle: 'PhonePe Only (QR 2)',
     phonepeBonusVpa: '8795005604@ibl',
-    phonepeBonusMerchantName: 'YouthSMM PhonePe QR 2',
+    phonepeBonusMerchantName: 'securesmm.in PhonePe QR 2',
     phonepeBonusQrUrl: '',
     phonepeBonusPercent: '2',
     phonepeBonusMinAmount: '1000',
@@ -657,7 +657,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
     binanceStatus: 'enabled',
     binanceTitle: 'Binance Pay',
     binancePayId: '912837465',
-    binanceMerchantName: 'YouthSMM Binance',
+    binanceMerchantName: 'securesmm.in Binance',
     binanceQrUrl: '',
     binanceCurrency: 'USDT',
     binanceInstructions: 'Pay via Binance Pay App to ID: 912837465 or scan the Binance QR code.',
@@ -668,19 +668,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
     cryptoMinDepositUsdt: '1',
     cryptoInrPerUsdt: '85',
     cryptoSupportedNetworks: 'TRC20,BEP20',
-    cryptoInstructions: 'Send the exact USDT amount on the selected blockchain network before the invoice expires. Your YouthSMM wallet credits automatically after blockchain confirmation.',
+    cryptoInstructions: 'Send the exact USDT amount on the selected blockchain network before the invoice expires. Your securesmm.in wallet credits automatically after blockchain confirmation.',
 
     paytmStatus: 'enabled',
     paytmTitle: 'Paytm Only',
     paytmVpa: '8795005604@paytm',
-    paytmMerchantName: 'YouthSMM Paytm',
+    paytmMerchantName: 'securesmm.in Paytm',
     paytmQrUrl: '',
     paytmInstructions: 'Scan with Paytm App.',
 
     gpayStatus: 'enabled',
     gpayTitle: 'Google Pay',
     gpayVpa: '8795005604@okaxis',
-    gpayMerchantName: 'YouthSMM Google Pay',
+    gpayMerchantName: 'securesmm.in Google Pay',
     gpayQrUrl: '',
     gpayInstructions: 'Scan with Google Pay App.',
 
@@ -6748,7 +6748,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                       <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
                     </div>
                     <div className="text-[11px] text-indigo-300 font-mono">
-                      Project: esyfiidahljvwjqcvskg &bull; Table: <span className="text-emerald-400 font-bold">appointments</span>
+                      Project: gqcmbyzjblqwqiuufaxw &bull; Table: <span className="text-emerald-400 font-bold">appointments</span>
                     </div>
                   </div>
                 </div>
@@ -8322,7 +8322,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                     <label className="block text-xs font-bold text-gray-400 uppercase tracking-wide mb-2">Website / Brand Name</label>
                     <input
                       type="text"
-                      placeholder="YouthSMM"
+                      placeholder="securesmm.in"
                       value={panelSettings.websiteName || ''}
                       onChange={e => setPanelSettings({ ...panelSettings, websiteName: e.target.value })}
                       className="w-full px-4 py-3 rounded-xl bg-[#0b101f] border border-white/10 text-white text-xs focus:outline-none focus:border-purple-500 transition-colors"
@@ -8360,7 +8360,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                       <label className="block text-xs font-bold text-gray-400 uppercase tracking-wide mb-2">Telegram Username / Link</label>
                       <input
                         type="text"
-                        placeholder="@youthsmm"
+                        placeholder="@securesmmtursted"
                         value={panelSettings.telegramUsername || ''}
                         onChange={e => setPanelSettings({ ...panelSettings, telegramUsername: e.target.value })}
                         className="w-full px-4 py-3 rounded-xl bg-[#0b101f] border border-white/10 text-white text-xs focus:outline-none focus:border-purple-500 transition-colors font-mono"
@@ -8373,7 +8373,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                       <label className="block text-xs font-bold text-gray-400 uppercase tracking-wide mb-2">Support Helpdesk Email</label>
                       <input
                         type="email"
-                        placeholder="support@youthsmm.com"
+                        placeholder="support@securesmm.in"
                         value={panelSettings.supportEmail || ''}
                         onChange={e => setPanelSettings({ ...panelSettings, supportEmail: e.target.value })}
                         className="w-full px-4 py-3 rounded-xl bg-[#0b101f] border border-white/10 text-white text-xs focus:outline-none focus:border-purple-500 transition-colors font-mono"
@@ -8543,7 +8543,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                     <label className="block text-xs font-bold text-gray-400 uppercase tracking-wide mb-2">Dashboard Top Greeting Notice</label>
                     <input
                       type="text"
-                      placeholder="Place a new order in a few taps — orders delivered on YouthSMM | Main SMM Provider."
+                      placeholder="Place a new order in a few taps — orders delivered on securesmm.in | Main SMM Provider."
                       value={panelSettings.greetingNotice || ''}
                       onChange={e => setPanelSettings({ ...panelSettings, greetingNotice: e.target.value })}
                       className="w-full px-4 py-3 rounded-xl bg-[#0b101f] border border-white/10 text-white text-xs focus:outline-none focus:border-purple-500 transition-colors"
@@ -8623,7 +8623,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                       <label className="block text-xs font-bold text-gray-400 uppercase tracking-wide mb-2">Global Footer Copyright Line</label>
                       <input
                         type="text"
-                        placeholder="© YouthSMM | Main SMM Provider"
+                        placeholder="© securesmm.in | Main SMM Provider"
                         value={panelSettings.footerCopyright || ''}
                         onChange={e => setPanelSettings({ ...panelSettings, footerCopyright: e.target.value })}
                         className="w-full px-4 py-3 rounded-xl bg-[#0b101f] border border-white/10 text-white text-xs focus:outline-none focus:border-purple-500 transition-colors"
@@ -8683,7 +8683,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                     <label className="block text-xs font-bold text-gray-400 uppercase tracking-wide mb-2">Nameservers Text</label>
                     <input
                       type="text"
-                      placeholder="ns1.youthsmm.com & ns2.youthsmm.com"
+                      placeholder="ns1.securesmm.in & ns2.securesmm.in"
                       value={panelSettings.childPanelNameservers || ''}
                       onChange={e => setPanelSettings({ ...panelSettings, childPanelNameservers: e.target.value })}
                       className="w-full px-4 py-3 rounded-xl bg-[#0b101f] border border-white/10 text-white text-xs focus:outline-none focus:border-purple-500 transition-colors font-mono"
@@ -8790,7 +8790,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                     <label className="block text-xs font-bold text-gray-400 uppercase tracking-wide mb-2">Merchant Name</label>
                     <input
                       type="text"
-                      placeholder="YouthSMM Official"
+                      placeholder="securesmm.in Official"
                       value={panelSettings.bharatpeMerchantName || ''}
                       onChange={e => setPanelSettings({ ...panelSettings, bharatpeMerchantName: e.target.value })}
                       className="w-full px-4 py-3 rounded-xl bg-[#0b101f] border border-white/10 text-white text-xs focus:outline-none focus:border-purple-500 transition-colors"
@@ -8812,7 +8812,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                     <label className="block text-xs font-bold text-gray-400 uppercase tracking-wide mb-2">Manual Bank Transfer Details / Instructions</label>
                     <textarea
                       rows={3}
-                      placeholder="Bank: HDFC Bank&#10;A/C: 50100234567890&#10;IFSC: HDFC0001234&#10;Holder: Youth SMM Services"
+                      placeholder="Bank: HDFC Bank&#10;A/C: 50100234567890&#10;IFSC: HDFC0001234&#10;Holder: securesmm.in Services"
                       value={panelSettings.bankTransferInstructions || ''}
                       onChange={e => setPanelSettings({ ...panelSettings, bankTransferInstructions: e.target.value })}
                       className="w-full px-4 py-3 rounded-xl bg-[#0b101f] border border-white/10 text-white text-xs focus:outline-none focus:border-purple-500 transition-colors font-mono resize-none leading-relaxed"
@@ -9470,7 +9470,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                             <label className="block text-xs font-bold text-gray-400 uppercase tracking-wide mb-2">Merchant Display Name (Optional)</label>
                             <input
                               type="text"
-                              placeholder="My youthsmm QR"
+                              placeholder="My securesmm.in QR"
                               value={bharatpeMerchantName}
                               onChange={e => setBharatpeMerchantName(e.target.value)}
                               className="w-full px-4 py-3 rounded-xl bg-[#0b101f] border border-white/10 text-white text-xs focus:outline-none focus:border-pink-500 transition-colors"
@@ -9589,13 +9589,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, onGoToUse
                   
                   {/* Production Domain Callback */}
                   <div className="space-y-1">
-                    <div className="text-[10px] text-gray-400 font-semibold">Production Callback (www.youthsmm.com):</div>
+                    <div className="text-[10px] text-gray-400 font-semibold">Production Callback (securesmm.in):</div>
                     <div className="flex items-center justify-between gap-3 bg-black/40 p-2.5 rounded border border-white/5 font-mono text-[11px] text-emerald-400">
-                      <span className="break-all select-all">https://www.youthsmm.com/api/auth/google/callback</span>
+                      <span className="break-all select-all">https://securesmm.in/api/auth/google/callback</span>
                       <button
                         type="button"
                         onClick={() => {
-                          navigator.clipboard.writeText('https://www.youthsmm.com/api/auth/google/callback');
+                          navigator.clipboard.writeText('https://securesmm.in/api/auth/google/callback');
                           showSuccess('Production Callback URL copied to clipboard!');
                         }}
                         className="flex-shrink-0 px-2.5 py-1 bg-white/5 hover:bg-white/10 text-gray-200 rounded transition-all text-[9px] uppercase font-bold cursor-pointer"

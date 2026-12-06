@@ -1,4 +1,4 @@
-// Centralized SEO Metadata Engine for YouthSMM
+// Centralized SEO Metadata Engine for securesmm.in
 // Ensures clean, duplicate-free, and high-impact SEO metadata for public and private routes.
 
 export interface SeoConfig {
@@ -10,13 +10,13 @@ export interface SeoConfig {
   image?: string;
 }
 
-export const CANONICAL_SITE_URL = 'https://www.youthsmm.com';
-export const DEFAULT_OG_IMAGE = 'https://www.youthsmm.com/favicon-512x512.png';
+export const CANONICAL_SITE_URL = 'https://securesmm.in';
+export const DEFAULT_OG_IMAGE = 'https://securesmm.in/favicon-512x512.png';
 
 export const PRIMARY_SEO: SeoConfig = {
-  title: 'YouthSMM – Best & Cheapest SMM Panel | Instagram, YouTube & Facebook Growth',
+  title: 'securesmm.in – Automated Social Growth & Reseller Hub',
   description:
-    "YouthSMM is India's #1 cheapest & most trusted SMM panel. Buy real Instagram followers, YouTube views, Facebook likes & Telegram members with instant 24/7 delivery.",
+    'Launch instant Instagram, YouTube, Telegram & Facebook campaigns on securesmm.in with transparent wholesale pricing, live tracking, and zero-fee UPI.',
   canonicalPath: '/',
   noIndex: false,
   ogType: 'website',
@@ -25,118 +25,118 @@ export const PRIMARY_SEO: SeoConfig = {
 
 export const PAGE_SEO_REGISTRY: Record<string, SeoConfig> = {
   home: {
-    title: 'YouthSMM – Best & Cheapest SMM Panel in world | Instagram, YouTube & Facebook Growth',
+    title: 'securesmm.in – Automated Social Growth & Reseller Hub',
     description:
-      "YouthSMM is India's #1 cheapest & most trusted SMM panel. Buy real Instagram followers, YouTube views, Facebook likes & Telegram members with instant 24/7 delivery.",
+      'Launch instant Instagram, YouTube, Telegram & Facebook campaigns on securesmm.in with transparent wholesale pricing, live tracking, and zero-fee UPI.',
     canonicalPath: '/',
     noIndex: false,
     ogType: 'website',
     image: DEFAULT_OG_IMAGE,
   },
   services: {
-    title: 'All SMM Services & Reseller Rates | YouthSMM',
+    title: 'Live Service Catalog & Wholesale Tariff | securesmm.in',
     description:
-      'Browse 2,400+ cheapest SMM reseller services for Instagram followers, YouTube watchtime, Facebook likes & Telegram members with instant delivery.',
+      'Explore 2,400+ vetted social growth services for Instagram, YouTube, Telegram, and Facebook with real-time speeds, start times, and wholesale rates.',
     canonicalPath: '/services',
     noIndex: false,
   },
   about: {
-    title: 'About YouthSMM – #1 Global SMM Reseller Provider',
+    title: 'About securesmm.in – Next-Gen Social Growth Infrastructure',
     description:
-      'Learn about YouthSMM, our automated high-speed API infrastructure, reseller capabilities, and why over 10,000+ businesses and agencies trust us.',
+      'Discover how securesmm.in powers creators, digital agencies, and resellers with automated fulfillment, transparent metrics, and 24/7 human support.',
     canonicalPath: '/about',
     noIndex: false,
   },
   login: {
-    title: 'Sign In – Access Your Dashboard & Orders | YouthSMM',
+    title: 'Member Sign In – Campaign & Wallet Portal | securesmm.in',
     description:
-      'Log in to your YouthSMM account to manage social media marketing orders, track live provider delivery, and add funds with zero fees.',
+      'Access your securesmm.in workspace to launch social campaigns, monitor live delivery telemetry, and top up with instant zero-fee UPI payments.',
     canonicalPath: '/login',
     noIndex: false,
   },
   register: {
-    title: 'Create Free Account – Start Reselling SMM Services | YouthSMM',
+    title: 'Open Free Reseller Account – Start in 30s | securesmm.in',
     description:
-      'Sign up for YouthSMM in 30 seconds. Get immediate access to wholesale reseller rates for Instagram, YouTube, Telegram, and Facebook services.',
+      'Register on securesmm.in for instant wholesale access to Instagram, YouTube, Telegram, and Facebook promotion packages with API support.',
     canonicalPath: '/register',
     noIndex: false,
   },
   'api-docs': {
-    title: 'SMM API Documentation & Reseller Integration | YouthSMM',
+    title: 'Developer API v2 & Automation Endpoints | securesmm.in',
     description:
-      'Connect your website or reseller panel directly to YouthSMM using our ultra-fast REST API. Automate order placement, status tracking, and balance sync.',
+      'Integrate securesmm.in REST API v2 into your storefront or panel to sync service tariffs, dispatch automated orders, and verify balances live.',
     canonicalPath: '/api-docs',
     noIndex: false,
   },
   faq: {
-    title: 'FAQ & Help Center – SMM Orders & UPI Payments | YouthSMM',
+    title: 'Help Desk & Answers – Delivery, Refills & UPI | securesmm.in',
     description:
-      'Get instant answers about YouthSMM order speeds, automated refill guarantees, BharatPe UPI payment verification, and reseller child panels.',
+      'Find clear guides on securesmm.in order pacing, refill coverage, automated UTR payment verification, and reseller child panel deployment.',
     canonicalPath: '/faq',
     noIndex: false,
   },
   blog: {
-    title: 'Social Media Growth Blog & Algorithm Guides 2026 | YouthSMM',
+    title: 'Creator Growth Playbooks & Platform Guides | securesmm.in',
     description:
-      'Read actionable growth strategies, algorithmic breakdown for Instagram Reels, YouTube watch hours, and tips to scale your social presence.',
+      'Read practical social growth strategies covering Instagram Reels discovery, YouTube watch-hour retention, and high-converting Telegram channels.',
     canonicalPath: '/blog',
     noIndex: false,
   },
   contact: {
-    title: 'Contact Us & 24/7 Customer Support | YouthSMM',
+    title: '24/7 Support Desk – WhatsApp, Telegram & Tickets | securesmm.in',
     description:
-      'Contact YouthSMM 24/7 via WhatsApp (+91-8795005604), Telegram (@securesmmtursted), or ticket system for instant assistance.',
+      'Reach securesmm.in specialists anytime on WhatsApp (+91-8795005604), Telegram (@securesmmtursted), or priority tickets for rapid order help.',
     canonicalPath: '/contact',
     noIndex: false,
   },
   'child-panels': {
-    title: 'Start Your Own SMM Reseller Business – Child Panels | YouthSMM',
+    title: 'Launch a White-Label Child Panel Business | securesmm.in',
     description:
-      'Launch your fully branded social media marketing panel in minutes. Connect directly to YouthSMM with automatic service syncing and easy payment gateways.',
+      'Deploy your own branded SMM storefront powered by securesmm.in with automated catalog syncing, custom margins, and ready-to-use UPI checkouts.',
     canonicalPath: '/child-panels',
     noIndex: false,
   },
   affiliates: {
-    title: 'Affiliate Partner Program – Earn Lifetime Commission | YouthSMM',
+    title: 'Partner & Referral Rewards – Lifetime Share | securesmm.in',
     description:
-      'Earn recurring lifetime commissions by inviting creators, agencies, and businesses to YouthSMM. Instant payouts and real-time affiliate tracking.',
+      'Invite agencies and content creators to securesmm.in and earn recurring commission on every qualifying deposit with live payout tracking.',
     canonicalPath: '/affiliates',
     noIndex: false,
   },
   terms: {
-    title: 'Terms of Service – SMM Usage Guidelines & Policies | YouthSMM',
+    title: 'Service Terms & Fair Usage Policy | securesmm.in',
     description:
-      'Review the official terms of service, acceptable use guidelines, refund terms, and customer rights for using YouthSMM marketing solutions.',
+      'Read the terms, refill rules, refund guidelines, and platform standards governing campaigns and reseller accounts on securesmm.in.',
     canonicalPath: '/terms',
     noIndex: false,
   },
   privacy: {
-    title: 'Privacy Policy – Data Protection & Security | YouthSMM',
+    title: 'Privacy & Data Security Commitments | securesmm.in',
     description:
-      'Read how YouthSMM securely manages, protects, and encrypts your private data. Transparent data safety standards and zero sharing with third parties.',
+      'Learn how securesmm.in safeguards your account credentials, order links, and encrypted payment metadata with zero third-party data selling.',
     canonicalPath: '/privacy',
     noIndex: false,
   },
 
   // Auth alias
   auth: {
-    title: 'Sign In & Register | YouthSMM',
+    title: 'Member Access – Sign In or Register | securesmm.in',
     description:
-      'Log in or create a new account on YouthSMM to access wholesale social media reseller services.',
+      'Sign in or create a securesmm.in account to manage campaigns, check live delivery status, and unlock wholesale reseller pricing.',
     canonicalPath: '/login',
     noIndex: false,
   },
 
   // Private states: strictly blocked from search engines
   dashboard: {
-    title: 'Dashboard – My Account | YouthSMM',
-    description: 'Manage your social media orders, account balance, and active tickets.',
+    title: 'Dashboard – Campaign Workspace | securesmm.in',
+    description: 'Manage your social campaigns, wallet balance, and support tickets.',
     canonicalPath: '/',
     noIndex: true,
   },
   admin: {
-    title: 'Admin Panel – Management Workspace | YouthSMM',
-    description: 'YouthSMM administrative dashboard and system management.',
+    title: 'Admin Console – Operations | securesmm.in',
+    description: 'securesmm.in administrative console and operations management.',
     canonicalPath: '/',
     noIndex: true,
   },
@@ -227,7 +227,7 @@ export function updateSeoMetadata(config: Partial<SeoConfig> = {}): void {
     el.content = val;
   };
 
-  setMetaProperty('og:site_name', 'YouthSMM');
+  setMetaProperty('og:site_name', 'securesmm.in');
   setMetaProperty('og:title', title);
   setMetaProperty('og:description', description);
   setMetaProperty('og:url', fullCanonicalUrl);
@@ -255,7 +255,7 @@ export function updateSeoMetadata(config: Partial<SeoConfig> = {}): void {
 /**
  * Injects or updates dynamic JSON-LD structured data for fast search indexing.
  */
-export function updateStructuredData(schemaData: object | null, scriptId = 'youthsmm-dynamic-ldjson'): void {
+export function updateStructuredData(schemaData: object | null, scriptId = 'securesmm-dynamic-ldjson'): void {
   if (typeof document === 'undefined') return;
   let script = document.getElementById(scriptId) as HTMLScriptElement | null;
   if (!schemaData) {

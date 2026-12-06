@@ -25,8 +25,8 @@ export const API_BASE_URL = (() => {
         return '';
       }
 
-      // 2. If running on youthsmm.com or www.youthsmm.com, frontend and backend are unified on Vercel
-      if (currentHost.includes('youthsmm.com')) {
+      // 2. If running on securesmm.in or www.securesmm.in, frontend and backend are unified on Vercel
+      if (currentHost.includes('securesmm.in')) {
         return '';
       }
 
@@ -37,10 +37,10 @@ export const API_BASE_URL = (() => {
     } catch (_) {}
   }
 
-  // 4. Normalize youthsmm.com -> www.youthsmm.com to avoid 308 redirect dropping CORS headers
+  // 4. Normalize www.securesmm.in -> securesmm.in to avoid 308 redirect dropping CORS headers
   let normalized = RAW_API_BASE.replace(/\/+$/, '');
-  if (normalized === 'https://youthsmm.com' || normalized === 'http://youthsmm.com') {
-    normalized = 'https://www.youthsmm.com';
+  if (normalized === 'https://www.securesmm.in' || normalized === 'http://www.securesmm.in') {
+    normalized = 'https://securesmm.in';
   }
 
   return normalized;
@@ -105,13 +105,13 @@ export async function safeParseResponse<T = any>(res: Response): Promise<T> {
 export const DEFAULT_PUBLIC_SETTINGS: Record<string, string> = {
   websiteLogo: '',
   favicon: '',
-  websiteName: 'YouthSMM',
+  websiteName: 'securesmm.in',
   defaultLanguage: 'en',
   homepageYoutubeId: '',
   addFundPageContent: '<div class="space-y-4"><p class="text-gray-300">You can add funds via All UPI, PhonePe, Binance Pay, or Crypto.</p></div>',
   orderIdSkip: '0',
-  seoKeywords: '',
-  seoDescription: 'YouthSMM is a reliable and affordable SMM panel for Instagram, Facebook and Telegram. Buy followers, likes, views, members and other social media services at affordable prices with fast delivery.',
+  seoKeywords: 'securesmm.in, securesmm, automated social growth india, smm reseller hub, instant upi smm panel, instagram campaign booster, youtube watchtime growth, telegram channel promotion, wholesale social media api, indian creator growth platform',
+  seoDescription: 'Launch instant Instagram, YouTube, Telegram & Facebook campaigns on securesmm.in with transparent wholesale pricing, live tracking, and zero-fee UPI.',
   headerCode: '',
   footerCode: '',
   headerCodeAfterLogin: '',
@@ -126,18 +126,18 @@ export const DEFAULT_PUBLIC_SETTINGS: Record<string, string> = {
   allUpiQrUrl: 'https://cdn.phototourl.com/free/2026-08-19-fb27bf3a-b964-4e34-8c41-baf3080dd047.jpg',
   allUpiInstructions: 'Scan with PhonePe, Google Pay, Paytm, BharatPe, or any UPI app to complete payment.',
   bharatpePhone: '8795005604',
-  bharatpeMerchantName: 'youthsmm',
+  bharatpeMerchantName: 'securesmm.in',
   bharatpeVpa: 'BHARATPE2H0D0Q1Y4T29351@unitype',
   bharatpeStatus: 'linked',
   bharatpeQrUrl: 'https://cdn.phototourl.com/free/2026-08-18-f25c7129-6d72-4b7a-9d01-b64aafa3d060.jpg',
   phonepeStatus: 'disabled',
   phonepeTitle: 'PhonePe Only',
   phonepeVpa: '8795005604@ybl',
-  phonepeMerchantName: 'YouthSMM PhonePe',
+  phonepeMerchantName: 'securesmm.in PhonePe',
   phonepeBonusStatus: 'enabled',
   phonepeBonusTitle: 'PhonePe Only (QR 2)',
   phonepeBonusVpa: '8795005604@ibl',
-  phonepeBonusMerchantName: 'YouthSMM PhonePe QR 2',
+  phonepeBonusMerchantName: 'securesmm.in PhonePe QR 2',
   phonepeBonusPercent: '2',
   phonepeBonusMinAmount: '1000',
   binanceStatus: 'enabled',
@@ -152,11 +152,11 @@ export const DEFAULT_PUBLIC_SETTINGS: Record<string, string> = {
   paytmStatus: 'enabled',
   paytmTitle: 'Paytm Only',
   paytmVpa: '8795005604@paytm',
-  paytmMerchantName: 'YouthSMM Paytm',
+  paytmMerchantName: 'securesmm.in Paytm',
   gpayStatus: 'enabled',
   gpayTitle: 'Google Pay',
   gpayVpa: '8795005604@okaxis',
-  gpayMerchantName: 'YouthSMM Google Pay',
+  gpayMerchantName: 'securesmm.in Google Pay',
   stripeStatus: 'disabled',
   paypalStatus: 'disabled',
   usdManualStatus: 'disabled',
@@ -180,7 +180,7 @@ export const DEFAULT_PUBLIC_SETTINGS: Record<string, string> = {
   bannerBtnText: 'Earn now →',
   bannerBtnLink: 'affiliate',
   dashboardBanners: '',
-  greetingNotice: 'Place a new order in a few taps — orders delivered on YouthSMM | Main SMM Provider.',
+  greetingNotice: 'Place a new order in a few taps — orders delivered on securesmm.in | Main SMM Provider.',
   childPanelPrice: '₹ 1,500 / month',
   childPanelTitle: 'Rent a Child Panel',
   childPanelDescription: 'Start your own automated SMM panel website connected to our provider API',

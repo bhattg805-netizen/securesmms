@@ -240,7 +240,7 @@ export const AddFundsSection: React.FC<AddFundsSectionProps> = ({
         if (data.transaction.status === 'completed') {
           const usdtPaid = Number(data.transaction.cryptoAmount ?? data.transaction.usdAmount).toFixed(2);
           setCryptoSuccess(
-            `Crypto Payment Confirmed! ${usdtPaid} USDT verified and credited to your YouthSMM wallet.`
+            `Crypto Payment Confirmed! ${usdtPaid} USDT verified and credited to your securesmm.in wallet.`
           );
           onRefreshProfile();
           fetchPayments();
@@ -398,7 +398,7 @@ export const AddFundsSection: React.FC<AddFundsSectionProps> = ({
         );
         if (data.transaction.status === 'completed') {
           setPaytmSuccess(
-            `Paytm Payment Verified! ₹${Number(data.transaction.amount).toFixed(2)} credited to your YouthSMM wallet.`
+            `Paytm Payment Verified! ₹${Number(data.transaction.amount).toFixed(2)} credited to your securesmm.in wallet.`
           );
           onRefreshProfile();
           fetchPayments();
@@ -528,7 +528,7 @@ export const AddFundsSection: React.FC<AddFundsSectionProps> = ({
   const officialBharatPeQrUrl = publicSettings?.bharatpeQrUrl?.trim()
     ? publicSettings.bharatpeQrUrl.trim()
     : `https://api.qrserver.com/v1/create-qr-code/?size=350x350&data=${encodeURIComponent(
-        `upi://pay?pa=${encodeURIComponent(bharatpeVpa)}&pn=${encodeURIComponent(bharatpeMerchantName)}&cu=INR&tn=YouthSMM`
+        `upi://pay?pa=${encodeURIComponent(bharatpeVpa)}&pn=${encodeURIComponent(bharatpeMerchantName)}&cu=INR&tn=securesmm.in`
       )}`;
 
   // Step 2: Submit 12-Digit UTR for Automated Verification

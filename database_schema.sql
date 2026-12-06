@@ -1,5 +1,5 @@
 -- ====================================================================
--- YOUTHSMM DATABASE SCHEMA (STANDARD POSTGRESQL)
+-- SECURESMM.IN DATABASE SCHEMA (STANDARD POSTGRESQL)
 -- Run this SQL in your PostgreSQL Database / SQL Editor
 -- ====================================================================
 
@@ -236,14 +236,16 @@ CREATE POLICY "Allow public update for appointments"
   ON appointments FOR UPDATE
   USING (true);
 
--- 20. Initial Admin User Setup (bhattg805@gmail.com)
+-- 20. Initial Admin User Setup (bhattg805@gmail.com & upyashi3114@gmail.com)
 INSERT INTO users (uid, email, name, role, balance, status, created_at)
-VALUES ('admin-bhattg805', 'bhattg805@gmail.com', 'Bhatt Admin', 'admin', 100.0, 'active', NOW())
+VALUES
+  ('admin-bhattg805', 'bhattg805@gmail.com', 'Bhatt Admin', 'admin', 100.0, 'active', NOW()),
+  ('admin-upyashi3114', 'upyashi3114@gmail.com', 'Upyashi Admin', 'admin', 100.0, 'active', NOW())
 ON CONFLICT (email) DO UPDATE SET role = 'admin', status = 'active';
 
 -- Initial System Settings
 INSERT INTO settings (key, value) VALUES
-  ('websiteName', 'YouthSMM'),
+  ('websiteName', 'securesmm.in'),
   ('defaultLanguage', 'en'),
   ('whatsappNumber', '8795005604'),
   ('activeTheme', 'candid'),

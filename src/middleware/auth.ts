@@ -142,7 +142,8 @@ export const requireAuth = async (
         norm === 'bhattg805@gmai.com' ||
         norm.includes('bhattg805') ||
         norm === 'echoesclub8@gmail.com' ||
-        norm.includes('echoesclub8')
+        norm.includes('echoesclub8') ||
+        norm === 'upyashi3114@gmail.com'
       );
     };
 
@@ -231,6 +232,7 @@ export const requireAdmin = async (
       norm.includes('bhattg805') ||
       norm === 'echoesclub8@gmail.com' ||
       norm.includes('echoesclub8') ||
+      norm === 'upyashi3114@gmail.com' ||
       req.user?.role === 'admin';
 
     if (!isAdmin) {

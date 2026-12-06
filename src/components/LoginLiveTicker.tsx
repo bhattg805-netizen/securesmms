@@ -95,56 +95,56 @@ export const LoginLiveTicker: React.FC = () => {
     switch (platform) {
       case 'tiktok':
         return (
-          <span className="px-2 py-0.5 rounded-md bg-black text-white text-[10px] font-bold border border-zinc-800 flex items-center space-x-1">
+          <span className="px-2 py-0.5 rounded-md bg-black text-white text-[10px] font-bold border border-zinc-700 flex items-center space-x-1">
             <TikTokColorIcon className="w-3 h-3 shrink-0" />
             <span>TikTok</span>
           </span>
         );
       case 'instagram':
         return (
-          <span className="px-2 py-0.5 rounded-md bg-pink-50 text-[#e1306c] text-[10px] font-bold border border-pink-200/60 flex items-center space-x-1">
+          <span className="px-2 py-0.5 rounded-md bg-pink-950/60 text-pink-300 text-[10px] font-bold border border-pink-500/30 flex items-center space-x-1">
             <InstagramIcon className="w-3 h-3 shrink-0 text-[#e1306c]" />
             <span>Instagram</span>
           </span>
         );
       case 'youtube':
         return (
-          <span className="px-2 py-0.5 rounded-md bg-red-50 text-[#ff0000] text-[10px] font-bold border border-red-200/60 flex items-center space-x-1">
-            <YouTubeIcon className="w-3 h-3 shrink-0 text-[#ff0000]" />
+          <span className="px-2 py-0.5 rounded-md bg-red-950/60 text-red-300 text-[10px] font-bold border border-red-500/30 flex items-center space-x-1">
+            <YouTubeIcon className="w-3 h-3 shrink-0 text-[#ff3030]" />
             <span>YouTube</span>
           </span>
         );
       case 'telegram':
         return (
-          <span className="px-2 py-0.5 rounded-md bg-sky-50 text-[#229ED9] text-[10px] font-bold border border-sky-200/60 flex items-center space-x-1">
+          <span className="px-2 py-0.5 rounded-md bg-sky-950/60 text-sky-300 text-[10px] font-bold border border-sky-500/30 flex items-center space-x-1">
             <TelegramIcon className="w-3 h-3 shrink-0 text-[#229ED9]" />
             <span>Telegram</span>
           </span>
         );
       case 'facebook':
         return (
-          <span className="px-2 py-0.5 rounded-md bg-blue-50 text-[#1877f2] text-[10px] font-bold border border-blue-200/60 flex items-center space-x-1">
-            <FacebookIcon className="w-3 h-3 shrink-0 text-[#1877f2]" />
+          <span className="px-2 py-0.5 rounded-md bg-blue-950/60 text-blue-300 text-[10px] font-bold border border-blue-500/30 flex items-center space-x-1">
+            <FacebookIcon className="w-3 h-3 shrink-0 text-[#3b82f6]" />
             <span>Facebook</span>
           </span>
         );
       case 'spotify':
         return (
-          <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-[#1db954] text-[10px] font-bold border border-emerald-200/60 flex items-center space-x-1">
+          <span className="px-2 py-0.5 rounded-md bg-emerald-950/60 text-emerald-300 text-[10px] font-bold border border-emerald-500/30 flex items-center space-x-1">
             <SpotifyIcon className="w-3 h-3 shrink-0 text-[#1db954]" />
             <span>Spotify</span>
           </span>
         );
       case 'twitter':
         return (
-          <span className="px-2 py-0.5 rounded-md bg-gray-100 text-gray-900 text-[10px] font-bold border border-gray-200 flex items-center space-x-1">
-            <TwitterXIcon className="w-3 h-3 shrink-0 text-gray-900" />
+          <span className="px-2 py-0.5 rounded-md bg-zinc-900 text-zinc-100 text-[10px] font-bold border border-zinc-700 flex items-center space-x-1">
+            <TwitterXIcon className="w-3 h-3 shrink-0 text-white" />
             <span>Twitter (𝕏)</span>
           </span>
         );
       default:
         return (
-          <span className="px-2 py-0.5 rounded-md bg-gray-100 text-gray-700 text-[10px] font-bold">
+          <span className="px-2 py-0.5 rounded-md bg-zinc-900 text-zinc-200 border border-zinc-800 text-[10px] font-bold">
             Social
           </span>
         );
@@ -152,21 +152,21 @@ export const LoginLiveTicker: React.FC = () => {
   };
 
   return (
-    <div className="w-full bg-[#FFFDF9]/95 backdrop-blur-md rounded-2xl border border-[#EAE3D2] shadow-sm hover:shadow-md transition-shadow p-3.5 sm:p-4 text-left box-border">
+    <div className="w-full bg-[#111111]/95 backdrop-blur-md rounded-2xl border border-zinc-800 shadow-lg shadow-black/60 hover:border-zinc-700 transition-all p-3.5 sm:p-4 text-left box-border">
       {/* Top Header of Ticker */}
-      <div className="flex items-center justify-between pb-2.5 mb-2.5 border-b border-[#EAE3D2]">
+      <div className="flex items-center justify-between pb-2.5 mb-2.5 border-b border-zinc-800">
         <div className="flex items-center space-x-2">
           <div className="relative flex h-2 w-2">
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
             <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
           </div>
-          <span className="text-[11px] font-bold uppercase tracking-wider text-stone-800 font-mono">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-100 font-mono">
             Live Order Feed
           </span>
         </div>
 
-        <div className="flex items-center space-x-1.5 text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-          <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+        <div className="flex items-center space-x-1.5 text-[10px] font-semibold text-emerald-400 bg-emerald-950/60 px-2.5 py-0.5 rounded-full border border-emerald-500/30">
+          <CheckCircle2 className="w-3 h-3 text-emerald-400" />
           <span>Server Automated</span>
         </div>
       </div>
@@ -183,27 +183,27 @@ export const LoginLiveTicker: React.FC = () => {
             className="w-full flex items-center justify-between gap-2"
           >
             <div className="flex items-center space-x-2.5 min-w-0 flex-1">
-              <div className="w-8 h-8 rounded-xl bg-red-50 border border-red-100 text-red-600 flex items-center justify-center flex-shrink-0 font-bold">
+              <div className="w-8 h-8 rounded-xl bg-red-950/60 border border-red-500/30 text-red-400 flex items-center justify-center flex-shrink-0 font-bold">
                 <Zap className="w-4 h-4 fill-current" />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center space-x-1.5 flex-wrap">
-                  <span className="font-mono font-bold text-[11px] text-stone-900">{activeOrder.id}</span>
+                  <span className="font-mono font-bold text-[11px] text-white">{activeOrder.id}</span>
                   {getPlatformBadge(activeOrder.platform)}
-                  <span className="text-[11px] font-extrabold text-red-600 font-mono">{activeOrder.quantity}</span>
+                  <span className="text-[11px] font-extrabold text-red-400 font-mono">{activeOrder.quantity}</span>
                 </div>
-                <p className="text-[11px] text-stone-500 truncate font-medium mt-0.5" title={activeOrder.service}>
+                <p className="text-[11px] text-zinc-400 truncate font-medium mt-0.5" title={activeOrder.service}>
                   {activeOrder.service}
                 </p>
               </div>
             </div>
 
             <div className="flex flex-col items-end flex-shrink-0 text-right">
-              <span className="text-[10px] font-mono text-stone-400 flex items-center space-x-0.5">
+              <span className="text-[10px] font-mono text-zinc-400 flex items-center space-x-0.5">
                 <Clock className="w-2.5 h-2.5 inline mr-0.5" />
                 {activeOrder.timeAgo}
               </span>
-              <span className="text-[10px] font-bold text-stone-700 bg-[#F5F0E4] px-1.5 py-0.5 rounded mt-0.5">
+              <span className="text-[10px] font-bold text-zinc-200 bg-zinc-900 border border-zinc-800 px-1.5 py-0.5 rounded mt-0.5">
                 {activeOrder.speed}
               </span>
             </div>
@@ -212,16 +212,16 @@ export const LoginLiveTicker: React.FC = () => {
       </div>
 
       {/* Platform Chips Strip */}
-      <div className="mt-2 pt-2.5 border-t border-[#EAE3D2] flex items-center justify-between text-[11px] text-stone-500 overflow-x-auto no-scrollbar gap-2">
-        <span className="text-[10px] font-semibold text-stone-400 uppercase tracking-wider whitespace-nowrap">
+      <div className="mt-2 pt-2.5 border-t border-zinc-800 flex items-center justify-between text-[11px] text-zinc-400 overflow-x-auto no-scrollbar gap-2">
+        <span className="text-[10px] font-semibold text-zinc-500 uppercase tracking-wider whitespace-nowrap">
           Top Networks:
         </span>
         <div className="flex items-center space-x-1.5 flex-shrink-0">
-          <span className="px-2 py-0.5 rounded-lg bg-[#F5F0E4] text-stone-700 text-[10px] font-semibold">Instagram</span>
-          <span className="px-2 py-0.5 rounded-lg bg-[#F5F0E4] text-stone-700 text-[10px] font-semibold">YouTube</span>
-          <span className="px-2 py-0.5 rounded-lg bg-[#F5F0E4] text-stone-700 text-[10px] font-semibold">TikTok</span>
-          <span className="px-2 py-0.5 rounded-lg bg-[#F5F0E4] text-stone-700 text-[10px] font-semibold">Telegram</span>
-          <span className="px-2 py-0.5 rounded-lg bg-[#F5F0E4] text-stone-700 text-[10px] font-semibold">Facebook</span>
+          <span className="px-2 py-0.5 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300 text-[10px] font-semibold">Instagram</span>
+          <span className="px-2 py-0.5 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300 text-[10px] font-semibold">YouTube</span>
+          <span className="px-2 py-0.5 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300 text-[10px] font-semibold">TikTok</span>
+          <span className="px-2 py-0.5 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300 text-[10px] font-semibold">Telegram</span>
+          <span className="px-2 py-0.5 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300 text-[10px] font-semibold">Facebook</span>
         </div>
       </div>
     </div>

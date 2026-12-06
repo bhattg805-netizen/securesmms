@@ -88,7 +88,7 @@ export const Homepage: React.FC<HomepageProps> = ({ onLogin, isLoggedIn, onGoToD
   };
 
   return (
-    <div className="min-h-screen bg-[#030712] relative overflow-hidden text-gray-200">
+    <div className="min-h-screen bg-black relative overflow-hidden text-gray-200">
       {/* Background Ambience */}
       <div className="ambient-glow-purple top-20 left-[-100px]" />
       <div className="ambient-glow-blue top-[600px] right-[-150px]" />
@@ -245,7 +245,7 @@ export const Homepage: React.FC<HomepageProps> = ({ onLogin, isLoggedIn, onGoToD
       {/* Why Choose Us */}
       <section id="features" className="px-6 py-24 md:px-12 max-w-6xl mx-auto">
         <div className="text-center mb-16">
-          <h2 className="font-display font-bold text-3xl md:text-5xl text-white">Why Choose youthsmm?</h2>
+          <h2 className="font-display font-bold text-3xl md:text-5xl text-white">Why Choose securesmm.in?</h2>
           <p className="text-gray-400 mt-4 max-w-xl mx-auto text-sm md:text-base">
             We provide custom dashboard suites, high availability, and 100% active order delivery metrics.
           </p>
@@ -398,8 +398,8 @@ export const Homepage: React.FC<HomepageProps> = ({ onLogin, isLoggedIn, onGoToD
         <div className="space-y-4">
           {[
             {
-              q: 'What is youthsmm?',
-              a: 'youthsmm is an online platform where resellers and clients buy social media services like followers, likes, views, subscribers, and other platform growth metrics.',
+              q: 'What is securesmm.in?',
+              a: 'securesmm.in is an online platform where resellers and clients buy social media services like followers, likes, views, subscribers, and other platform growth metrics.',
             },
             {
               q: 'Are the services safe for my account?',
@@ -494,7 +494,7 @@ export const Homepage: React.FC<HomepageProps> = ({ onLogin, isLoggedIn, onGoToD
             <div className="space-y-4 text-sm font-semibold text-gray-300">
               <div className="flex items-center space-x-3">
                 <Check className="w-5 h-5 text-green-400" />
-                <span>24/7 YouthSMM AI Assistant & Ticket Support</span>
+                <span>24/7 securesmm.in AI Assistant & Ticket Support</span>
               </div>
               <div className="flex items-center space-x-3">
                 <Check className="w-5 h-5 text-green-400" />
@@ -564,7 +564,7 @@ export const Homepage: React.FC<HomepageProps> = ({ onLogin, isLoggedIn, onGoToD
           <AnimatedLogo size="sm" showText={true} theme="dark" />
 
           <p className="text-gray-500 text-xs text-center">
-            &copy; 2026 youthsmm Platform. Fully secure. All rights reserved.
+            &copy; 2026 securesmm.in Platform. Fully secure. All rights reserved.
           </p>
 
           <div className="flex items-center space-x-4 text-xs text-gray-400">

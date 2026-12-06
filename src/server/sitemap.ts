@@ -35,7 +35,7 @@ const STATIC_EDITORIAL_ARTICLES = [
     changefreq: 'weekly',
   },
   {
-    slug: 'how-to-launch-a-profitable-reseller-panel-with-youthsmm-child-panels',
+    slug: 'how-to-launch-a-profitable-reseller-panel-with-securesmm-child-panels',
     updatedAt: '2026-06-10',
     priority: '0.7',
     changefreq: 'weekly',
@@ -60,9 +60,9 @@ export function getCanonicalBaseUrl(req?: Request, customDomainSetting?: string)
     const host = rawHost.split(',')[0].trim();
 
     if (host && !host.includes('localhost') && !host.includes('127.0.0.1')) {
-      // Production domain canonicalization for youthsmm
-      if (host === 'youthsmm.com' || host === 'www.youthsmm.com') {
-        return 'https://www.youthsmm.com';
+      // Production domain canonicalization for securesmm.in
+      if (host === 'securesmm.in' || host === 'www.securesmm.in') {
+        return 'https://securesmm.in';
       }
       const safeProto = proto === 'http' ? 'https' : proto;
       return `${safeProto}://${host}`;
@@ -91,7 +91,7 @@ export function getCanonicalBaseUrl(req?: Request, customDomainSetting?: string)
   }
 
   // 5. Default production canonical fallback matching index.html
-  return 'https://www.youthsmm.com';
+  return 'https://securesmm.in';
 }
 
 /**
@@ -190,7 +190,7 @@ export async function generateSitemapXml(baseUrl: string): Promise<string> {
 export function generateRobotsTxt(baseUrl: string): string {
   const cleanBase = baseUrl.replace(/\/+$/, '');
 
-  return `# robots.txt for YouthSMM
+  return `# robots.txt for securesmm.in
 # Generated automatically with dynamic canonical domain detection
 
 User-agent: *

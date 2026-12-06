@@ -78,15 +78,15 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
     setVisiblePublicServicesCount(50);
   }, [search, filterCategory, showServicesModal]);
   const [websiteName, setWebsiteName] = useState<string>(() => {
-    if (typeof window === 'undefined') return 'youthsmm';
+    if (typeof window === 'undefined') return 'securesmm.in';
     try {
       const stored = localStorage.getItem('youthsmm_public_settings');
       if (stored) {
         const parsed = JSON.parse(stored);
-        return parsed.websiteName || 'youthsmm';
+        return parsed.websiteName || 'securesmm.in';
       }
     } catch {}
-    return 'youthsmm';
+    return 'securesmm.in';
   });
   const [websiteLogo, setWebsiteLogo] = useState<string>(() => {
     if (typeof window === 'undefined') return '';
@@ -367,19 +367,15 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
   const displayError = localError || (authError ? (typeof authError === 'string' ? authError : authError.message) : null);
 
   return (
-    <div className="min-h-screen overflow-x-clip bg-[#FAF7EE] text-stone-800 flex flex-col justify-between font-sans relative selection:bg-red-500 selection:text-white">
+    <div className="min-h-screen overflow-x-clip bg-black text-zinc-100 flex flex-col justify-between font-sans relative selection:bg-red-500 selection:text-white">
       {/* Accessibility Skip Link for Keyboard & Screen Reader Users */}
       <a href="#main-content" className="skip-link">
         Skip to main content
       </a>
 
-      {/* Subtle Ambient Warm Highlights */}
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[300px] sm:w-[700px] h-[220px] sm:h-[350px] bg-amber-200/25 rounded-full blur-[64px] sm:blur-[130px] pointer-events-none" />
-      <div className="absolute bottom-0 right-0 w-[240px] sm:w-[500px] h-[200px] sm:h-[300px] bg-amber-100/30 rounded-full blur-[56px] sm:blur-[120px] pointer-events-none" />
-
       {/* Top Floating Sticky Pill Navbar */}
       <header className="sticky top-2 sm:top-4 w-full max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 z-30 transition-all">
-        <div className="bg-[#FFFDF9]/95 backdrop-blur-md border border-[#EAE3D2] shadow-sm hover:shadow-md rounded-2xl sm:rounded-3xl px-4 sm:px-5 py-2.5 sm:py-3 flex items-center justify-between">
+        <div className="bg-[#111111]/95 backdrop-blur-md border border-zinc-800 shadow-lg shadow-black/60 hover:border-zinc-700 rounded-2xl sm:rounded-3xl px-4 sm:px-5 py-2.5 sm:py-3 flex items-center justify-between">
           {/* Brand Logo & Name */}
           <a
             href="/"
@@ -401,13 +397,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }
             }}
-            aria-label="YouthSMM Homepage"
+            aria-label="securesmm.in Homepage"
             className="flex items-center space-x-2.5 cursor-pointer select-none"
           >
             {websiteLogo ? (
-              <img src={websiteLogo} alt={websiteName || 'youthsmm'} className="h-7 sm:h-8 max-w-[130px] sm:max-w-[150px] object-contain" decoding="async" referrerPolicy="no-referrer" />
+              <img src={websiteLogo} alt={websiteName || 'securesmm.in'} className="h-7 sm:h-8 max-w-[130px] sm:max-w-[150px] object-contain" decoding="async" referrerPolicy="no-referrer" />
             ) : (
-              <AnimatedLogo size="md" showText={true} badgeText="Since 2022" />
+              <AnimatedLogo size="md" showText={true} theme="dark" badgeText="Since 2022" />
             )}
           </a>
 
@@ -417,7 +413,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
               href="/services"
               onClick={(e) => { e.preventDefault(); setShowServicesModal(true); }}
               aria-label="Browse all services catalog"
-              className="hidden sm:inline-flex items-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-stone-700 hover:text-red-600 hover:bg-[#F5F0E4] border border-[#EAE3D2] transition-all cursor-pointer shadow-xs active:scale-95"
+              className="hidden sm:inline-flex items-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-zinc-200 hover:text-red-400 hover:bg-zinc-900 border border-zinc-800 bg-zinc-950/70 hover:border-red-500/40 transition-all cursor-pointer shadow-xs active:scale-95"
             >
               <Eye className="w-3.5 h-3.5 text-red-500" />
               <span>Services</span>
@@ -426,8 +422,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
             <a
               href="/about"
               onClick={(e) => { e.preventDefault(); setShowAboutModal(true); }}
-              aria-label="About YouthSMM"
-              className="hidden md:inline-flex items-center px-3 py-2 rounded-xl text-xs font-semibold text-stone-700 hover:text-red-600 hover:bg-[#F5F0E4] border border-[#EAE3D2] transition-all cursor-pointer shadow-xs active:scale-95"
+              aria-label="About securesmm.in"
+              className="hidden md:inline-flex items-center px-3 py-2 rounded-xl text-xs font-semibold text-zinc-200 hover:text-red-400 hover:bg-zinc-900 border border-zinc-800 bg-zinc-950/70 hover:border-red-500/40 transition-all cursor-pointer shadow-xs active:scale-95"
             >
               <span>About Us</span>
             </a>
@@ -436,7 +432,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
               href="/api-docs"
               onClick={(e) => { e.preventDefault(); setShowApiModal(true); }}
               aria-label="API Documentation"
-              className="hidden md:inline-flex items-center px-3 py-2 rounded-xl text-xs font-semibold text-stone-700 hover:text-red-600 hover:bg-[#F5F0E4] border border-[#EAE3D2] transition-all cursor-pointer shadow-xs active:scale-95"
+              className="hidden md:inline-flex items-center px-3 py-2 rounded-xl text-xs font-semibold text-zinc-200 hover:text-red-400 hover:bg-zinc-900 border border-zinc-800 bg-zinc-950/70 hover:border-red-500/40 transition-all cursor-pointer shadow-xs active:scale-95"
             >
               <span>API</span>
             </a>
@@ -445,7 +441,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
               href="/blog"
               onClick={(e) => { e.preventDefault(); setShowBlogModal(true); }}
               aria-label="Blog & Marketing Guides"
-              className="hidden lg:inline-flex items-center px-3 py-2 rounded-xl text-xs font-semibold text-stone-700 hover:text-red-600 hover:bg-[#F5F0E4] border border-[#EAE3D2] transition-all cursor-pointer shadow-xs active:scale-95"
+              className="hidden lg:inline-flex items-center px-3 py-2 rounded-xl text-xs font-semibold text-zinc-200 hover:text-red-400 hover:bg-zinc-900 border border-zinc-800 bg-zinc-950/70 hover:border-red-500/40 transition-all cursor-pointer shadow-xs active:scale-95"
             >
               <span>Blog</span>
             </a>
@@ -454,9 +450,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
               href="/faq"
               onClick={(e) => { e.preventDefault(); handleScrollToFaq(); }}
               aria-label="Frequently Asked Questions"
-              className="hidden sm:inline-flex items-center space-x-1 px-3 py-2 rounded-xl text-xs font-semibold text-stone-700 hover:text-red-600 hover:bg-[#F5F0E4] border border-[#EAE3D2] transition-all cursor-pointer shadow-xs active:scale-95"
+              className="hidden sm:inline-flex items-center space-x-1 px-3 py-2 rounded-xl text-xs font-semibold text-zinc-200 hover:text-red-400 hover:bg-zinc-900 border border-zinc-800 bg-zinc-950/70 hover:border-red-500/40 transition-all cursor-pointer shadow-xs active:scale-95"
             >
-              <HelpCircle className="w-3.5 h-3.5 text-stone-500" />
+              <HelpCircle className="w-3.5 h-3.5 text-zinc-400" />
               <span>FAQ</span>
             </a>
 
@@ -465,9 +461,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Visit Telegram Support Channel (opens in new tab)"
-              className="hidden sm:inline-flex items-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-stone-700 hover:text-sky-600 hover:bg-[#F5F0E4] border border-[#EAE3D2] transition-all shadow-xs active:scale-95"
+              className="hidden sm:inline-flex items-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-zinc-200 hover:text-sky-400 hover:bg-zinc-900 border border-zinc-800 bg-zinc-950/70 hover:border-sky-500/40 transition-all shadow-xs active:scale-95"
             >
-              <Send className="w-3.5 h-3.5 text-sky-500" />
+              <Send className="w-3.5 h-3.5 text-sky-400" />
               <span>Telegram</span>
             </a>
 
@@ -477,9 +473,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
               onClick={() => setShowMenuDrawer(!showMenuDrawer)}
               aria-expanded={showMenuDrawer}
               aria-label={showMenuDrawer ? 'Close navigation menu' : 'Open navigation menu'}
-              className="p-2 sm:p-2.5 rounded-xl border border-[#EAE3D2] hover:bg-[#F5F0E4] text-stone-700 transition-colors cursor-pointer active:scale-95 shadow-sm min-h-[44px] min-w-[44px] flex items-center justify-center"
+              className="p-2 sm:p-2.5 rounded-xl border border-zinc-800 bg-zinc-950/70 hover:bg-zinc-900 text-zinc-200 transition-colors cursor-pointer active:scale-95 shadow-sm min-h-[44px] min-w-[44px] flex items-center justify-center"
             >
-              {showMenuDrawer ? <X className="w-5 h-5 text-stone-800" /> : <Menu className="w-5 h-5 text-stone-800" />}
+              {showMenuDrawer ? <X className="w-5 h-5 text-zinc-100" /> : <Menu className="w-5 h-5 text-zinc-100" />}
             </button>
           </nav>
         </div>
@@ -499,10 +495,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
               initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
-              className="mt-2 bg-[#FFFDF9]/95 backdrop-blur-lg border border-[#EAE3D2] rounded-2xl shadow-2xl p-3 flex flex-col space-y-1 text-sm font-medium z-40 relative"
+              className="mt-2 bg-[#111111]/95 backdrop-blur-lg border border-zinc-800 rounded-2xl shadow-2xl p-3 flex flex-col space-y-1 text-sm font-medium z-40 relative"
             >
               {/* Quick Auth Switchers */}
-              <div className="grid grid-cols-2 gap-2 pb-2 border-b border-[#EAE3D2]">
+              <div className="grid grid-cols-2 gap-2 pb-2 border-b border-zinc-800">
                 <a
                   href="/login"
                   onClick={(e) => {
@@ -511,7 +507,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                     setShowMenuDrawer(false);
                     document.getElementById('auth-form-card')?.scrollIntoView({ behavior: 'smooth' });
                   }}
-                  className="py-2.5 px-3 rounded-xl bg-[#F5F0E4] hover:bg-red-50 hover:text-red-600 text-stone-800 font-bold text-xs flex items-center justify-center space-x-1.5 transition-colors cursor-pointer"
+                  className="py-2.5 px-3 rounded-xl bg-zinc-900 border border-zinc-800 hover:bg-red-950/50 hover:text-red-400 hover:border-red-500/30 text-zinc-100 font-bold text-xs flex items-center justify-center space-x-1.5 transition-colors cursor-pointer"
                 >
                   <LogIn className="w-3.5 h-3.5 text-red-500" />
                   <span>Sign In</span>
@@ -538,7 +534,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                   setShowServicesModal(true);
                   setShowMenuDrawer(false);
                 }}
-                className="flex items-center space-x-2.5 px-3.5 py-2.5 rounded-xl hover:bg-[#F5F0E4] hover:text-red-600 text-stone-700 transition-all text-left cursor-pointer min-h-[44px]"
+                className="flex items-center space-x-2.5 px-3.5 py-2.5 rounded-xl hover:bg-zinc-900 hover:text-red-400 text-zinc-300 transition-all text-left cursor-pointer min-h-[44px]"
               >
                 <Eye className="w-4 h-4 text-red-500" />
                 <span>Browse Services List</span>
@@ -551,9 +547,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                   setShowAboutModal(true);
                   setShowMenuDrawer(false);
                 }}
-                className="flex items-center space-x-2.5 px-3.5 py-2.5 rounded-xl hover:bg-[#F5F0E4] hover:text-red-600 text-stone-700 transition-all text-left cursor-pointer min-h-[44px]"
+                className="flex items-center space-x-2.5 px-3.5 py-2.5 rounded-xl hover:bg-zinc-900 hover:text-red-400 text-zinc-300 transition-all text-left cursor-pointer min-h-[44px]"
               >
-                <Users className="w-4 h-4 text-purple-500" />
+                <Users className="w-4 h-4 text-purple-400" />
                 <span>About Us</span>
               </a>
 
@@ -564,9 +560,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                   setShowApiModal(true);
                   setShowMenuDrawer(false);
                 }}
-                className="flex items-center space-x-2.5 px-3.5 py-2.5 rounded-xl hover:bg-[#F5F0E4] hover:text-red-600 text-stone-700 transition-all text-left cursor-pointer min-h-[44px]"
+                className="flex items-center space-x-2.5 px-3.5 py-2.5 rounded-xl hover:bg-zinc-900 hover:text-red-400 text-zinc-300 transition-all text-left cursor-pointer min-h-[44px]"
               >
-                <Zap className="w-4 h-4 text-amber-500" />
+                <Zap className="w-4 h-4 text-amber-400" />
                 <span>API Documentation</span>
               </a>
 
@@ -577,9 +573,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                   setShowBlogModal(true);
                   setShowMenuDrawer(false);
                 }}
-                className="flex items-center space-x-2.5 px-3.5 py-2.5 rounded-xl hover:bg-[#F5F0E4] hover:text-red-600 text-stone-700 transition-all text-left cursor-pointer min-h-[44px]"
+                className="flex items-center space-x-2.5 px-3.5 py-2.5 rounded-xl hover:bg-zinc-900 hover:text-red-400 text-zinc-300 transition-all text-left cursor-pointer min-h-[44px]"
               >
-                <FileText className="w-4 h-4 text-rose-500" />
+                <FileText className="w-4 h-4 text-rose-400" />
                 <span>Growth Blog & Insights</span>
               </a>
 
@@ -590,9 +586,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                   setShowMenuDrawer(false);
                   handleScrollToFaq();
                 }}
-                className="flex items-center space-x-2.5 px-3.5 py-2.5 rounded-xl hover:bg-[#F5F0E4] hover:text-red-600 text-stone-700 transition-all text-left cursor-pointer min-h-[44px]"
+                className="flex items-center space-x-2.5 px-3.5 py-2.5 rounded-xl hover:bg-zinc-900 hover:text-red-400 text-zinc-300 transition-all text-left cursor-pointer min-h-[44px]"
               >
-                <HelpCircle className="w-4 h-4 text-emerald-500" />
+                <HelpCircle className="w-4 h-4 text-emerald-400" />
                 <span>Frequently Asked Questions</span>
               </a>
 
@@ -603,7 +599,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                   setShowContactModal(true);
                   setShowMenuDrawer(false);
                 }}
-                className="flex items-center space-x-2.5 px-3.5 py-2.5 rounded-xl hover:bg-[#F5F0E4] hover:text-red-600 text-stone-700 transition-all text-left cursor-pointer min-h-[44px]"
+                className="flex items-center space-x-2.5 px-3.5 py-2.5 rounded-xl hover:bg-zinc-900 hover:text-red-400 text-zinc-300 transition-all text-left cursor-pointer min-h-[44px]"
               >
                 <Send className="w-4 h-4 text-red-500" />
                 <span>24/7 Customer Support</span>
@@ -613,9 +609,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                 href="https://t.me/securesmmtursted"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center space-x-2.5 px-3.5 py-2.5 rounded-xl hover:bg-[#F5F0E4] hover:text-red-600 text-stone-700 transition-all text-left cursor-pointer min-h-[44px]"
+                className="flex items-center space-x-2.5 px-3.5 py-2.5 rounded-xl hover:bg-zinc-900 hover:text-red-400 text-zinc-300 transition-all text-left cursor-pointer min-h-[44px]"
               >
-                <Send className="w-4 h-4 text-sky-500" />
+                <Send className="w-4 h-4 text-sky-400" />
                 <span>Telegram Support Channel</span>
               </a>
 
@@ -625,9 +621,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                   setShowForgotModal(true);
                   setShowMenuDrawer(false);
                 }}
-                className="flex items-center space-x-2.5 px-3.5 py-2.5 rounded-xl hover:bg-[#F5F0E4] hover:text-red-600 text-stone-700 transition-all text-left cursor-pointer min-h-[44px]"
+                className="flex items-center space-x-2.5 px-3.5 py-2.5 rounded-xl hover:bg-zinc-900 hover:text-red-400 text-zinc-300 transition-all text-left cursor-pointer min-h-[44px]"
               >
-                <Lock className="w-4 h-4 text-amber-500" />
+                <Lock className="w-4 h-4 text-amber-400" />
                 <span>Forgot Password?</span>
               </button>
             </motion.div>
@@ -649,7 +645,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
             className="md:col-span-6 lg:col-span-7 flex flex-col space-y-5 sm:space-y-6 text-left"
           >
             {/* 2. Badge: MAIN SMM PROVIDER */}
-            <div className="inline-flex items-center space-x-2 px-3.5 py-1.5 rounded-full bg-[#F5EFE0] border border-[#E0D5BE] text-red-600 shadow-xs self-start">
+            <div className="inline-flex items-center space-x-2 px-3.5 py-1.5 rounded-full bg-red-950/50 border border-red-500/30 text-red-400 shadow-xs self-start">
               <span className="w-2 h-2 rounded-full bg-[#ef1b1b] animate-pulse" />
               <span className="text-[11px] sm:text-xs font-black uppercase tracking-wider font-mono">
                 MAIN SMM PROVIDER
@@ -657,15 +653,15 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
             </div>
 
             {/* 3. Heading */}
-            <h1 className="text-2xl sm:text-4xl lg:text-5xl font-black text-stone-900 tracking-tight leading-[1.18] sm:leading-[1.12] font-display break-words">
-              Grow Smarter With YouthSMM
+            <h1 className="text-2xl sm:text-4xl lg:text-5xl font-black text-white tracking-tight leading-[1.18] sm:leading-[1.12] font-display break-words">
+              India&apos;s Fastest SMM Panel — securesmm.in
               <br />
-              <span className="text-[#ef1b1b]">Powerful Social Media Solutions</span>
+              <span className="text-[#ef1b1b]">Instant Social Media Growth</span>
             </h1>
 
             {/* 4. Description */}
-            <p className="text-xs sm:text-base text-stone-600 leading-relaxed font-normal max-w-xl">
-              Access fast, affordable and easy-to-use social media marketing services for Instagram, YouTube, Facebook, TikTok and more — all from one powerful dashboard.
+            <p className="text-xs sm:text-base text-zinc-300 leading-relaxed font-normal max-w-xl">
+              Boost your Instagram, YouTube, Telegram, and Facebook reach with wholesale SMM rates, zero-fee instant UPI deposits, and 24/7 automated order delivery from securesmm.in.
             </p>
 
             {/* 5 & 6. Two Buttons */}
@@ -684,20 +680,20 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                     el?.focus();
                   }, 200);
                 }}
-                className="px-6 py-3.5 rounded-2xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 text-white font-bold text-sm shadow-lg shadow-red-500/25 transition-all cursor-pointer flex items-center justify-center space-x-2 active:scale-[0.99]"
+                className="px-6 py-3.5 rounded-2xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 text-white font-bold text-sm shadow-lg shadow-red-600/25 transition-all cursor-pointer flex items-center justify-center space-x-2 active:scale-[0.99]"
               >
                 <UserPlus className="w-4 h-4" />
                 <span>Create Account</span>
               </button>
 
-              {/* Cream Button: Browse all services */}
+              {/* Dark Button: Browse all services */}
               <button
                 type="button"
                 onClick={() => setShowServicesModal(true)}
-                className="px-6 py-3.5 rounded-2xl bg-[#FFFDF9] hover:bg-[#F5F0E4] border border-[#EAE3D2] text-stone-800 font-bold text-sm shadow-xs transition-all cursor-pointer flex items-center justify-center space-x-2 hover:border-[#D8CEB9] active:scale-[0.99]"
+                className="px-6 py-3.5 rounded-2xl bg-[#141414] hover:bg-[#1C1C1C] border border-zinc-800 hover:border-zinc-700 text-zinc-100 font-bold text-sm shadow-xs transition-all cursor-pointer flex items-center justify-center space-x-2 active:scale-[0.99]"
               >
                 <span>Browse all services</span>
-                <ArrowRight className="w-4 h-4 text-stone-500" />
+                <ArrowRight className="w-4 h-4 text-zinc-400" />
               </button>
             </div>
 
@@ -718,9 +714,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
             className="md:col-span-6 lg:col-span-5 w-full flex flex-col items-center space-y-4"
           >
             {/* 8. Existing Sign In/Register Form Card */}
-            <div className="w-full bg-[#FFFDF9] rounded-3xl border border-[#EAE3D2] shadow-xl shadow-stone-300/30 p-6 sm:p-8 relative">
+            <div className="w-full bg-[#111111] rounded-3xl border border-zinc-800 shadow-2xl shadow-red-950/15 p-6 sm:p-8 relative">
               {/* Segmented Tab Switcher */}
-              <div role="tablist" aria-label="Authentication mode" className="grid grid-cols-2 bg-[#F5F0E4] p-1.5 rounded-2xl border border-[#EAE3D2] mb-6 gap-1">
+              <div role="tablist" aria-label="Authentication mode" className="grid grid-cols-2 bg-[#09090B] p-1.5 rounded-2xl border border-zinc-800 mb-6 gap-1">
                 <button
                   id="tab-signin"
                   role="tab"
@@ -734,8 +730,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                   }}
                   className={`py-2.5 px-4 rounded-xl text-sm font-bold transition-all cursor-pointer flex items-center justify-center space-x-1.5 min-h-[44px] ${
                     authMode === 'signin'
-                      ? 'bg-red-600 text-white shadow-md shadow-red-500/20'
-                      : 'text-stone-600 hover:text-stone-900'
+                      ? 'bg-red-600 text-white shadow-md shadow-red-600/25'
+                      : 'text-zinc-400 hover:text-white'
                   }`}
                 >
                   <span>Sign in</span>
@@ -754,8 +750,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                   }}
                   className={`py-2.5 px-4 rounded-xl text-sm font-bold transition-all cursor-pointer flex items-center justify-center space-x-1.5 min-h-[44px] ${
                     authMode === 'register'
-                      ? 'bg-red-600 text-white shadow-md shadow-red-500/20'
-                      : 'text-stone-600 hover:text-stone-900'
+                      ? 'bg-red-600 text-white shadow-md shadow-red-600/25'
+                      : 'text-zinc-400 hover:text-white'
                   }`}
                 >
                   <span>Register</span>
@@ -764,17 +760,17 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
 
               {/* Card Headings */}
               <div className="text-left mb-6">
-                <h2 className="text-xl sm:text-2xl font-bold text-stone-900 tracking-tight">
+                <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
                   {authMode === 'signin' ? 'Welcome back' : 'Create an account'}
                 </h2>
-                <p className="text-xs sm:text-sm text-stone-500 mt-1">
+                <p className="text-xs sm:text-sm text-zinc-400 mt-1">
                   {authMode === 'signin' ? 'Sign in to manage your orders' : 'Join thousands of active resellers today'}
                 </p>
               </div>
 
               {/* Error Banner */}
               {displayError && (
-                <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center space-x-2 text-left">
+                <div className="mb-4 p-3 rounded-xl bg-red-950/60 border border-red-500/30 text-red-300 text-xs flex items-center space-x-2 text-left">
                   <span className="font-semibold">{displayError}</span>
                 </div>
               )}
@@ -784,11 +780,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                 <form id="panel-signin" role="tabpanel" aria-labelledby="tab-signin" onSubmit={handleSignIn} className="space-y-4 text-left">
                   {/* Username or Email */}
                   <div className="space-y-1.5">
-                    <label htmlFor="signin-email" className="text-[11px] font-bold text-stone-700 uppercase tracking-wider block">
+                    <label htmlFor="signin-email" className="text-[11px] font-bold text-zinc-300 uppercase tracking-wider block">
                       Username or Email
                     </label>
                     <div className="relative">
-                      <User className="w-4 h-4 absolute left-3.5 top-3.5 text-stone-400" />
+                      <User className="w-4 h-4 absolute left-3.5 top-3.5 text-zinc-500" />
                       <input
                         id="signin-email"
                         type="text"
@@ -797,18 +793,18 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         placeholder="Your username"
-                        className="w-full pl-10 pr-4 py-3 rounded-xl bg-white border border-[#EAE3D2] text-stone-900 placeholder-stone-400 focus:border-red-500 focus:ring-2 focus:ring-red-100 outline-none text-base sm:text-sm min-h-[44px] transition-all shadow-sm"
+                        className="w-full pl-10 pr-4 py-3 rounded-xl bg-[#09090B] border border-zinc-800 text-white placeholder-zinc-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 outline-none text-base sm:text-sm min-h-[44px] transition-all shadow-sm"
                       />
                     </div>
                   </div>
 
                   {/* Password */}
                   <div className="space-y-1.5">
-                    <label htmlFor="signin-password" className="text-[11px] font-bold text-stone-700 uppercase tracking-wider block">
+                    <label htmlFor="signin-password" className="text-[11px] font-bold text-zinc-300 uppercase tracking-wider block">
                       Password
                     </label>
                     <div className="relative">
-                      <Lock className="w-4 h-4 absolute left-3.5 top-3.5 text-stone-400" />
+                      <Lock className="w-4 h-4 absolute left-3.5 top-3.5 text-zinc-500" />
                       <input
                         id="signin-password"
                         type={showPassword ? 'text' : 'password'}
@@ -817,13 +813,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         placeholder="••••••••"
-                        className="w-full pl-10 pr-10 py-3 rounded-xl bg-white border border-[#EAE3D2] text-stone-900 placeholder-stone-400 focus:border-red-500 focus:ring-2 focus:ring-red-100 outline-none text-base sm:text-sm min-h-[44px] transition-all shadow-sm font-mono"
+                        className="w-full pl-10 pr-10 py-3 rounded-xl bg-[#09090B] border border-zinc-800 text-white placeholder-zinc-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 outline-none text-base sm:text-sm min-h-[44px] transition-all shadow-sm font-mono"
                       />
                       <button
                         type="button"
                         aria-label={showPassword ? 'Hide password' : 'Show password'}
                         onClick={() => setShowPassword(!showPassword)}
-                        className="absolute right-3.5 top-3.5 text-stone-400 hover:text-stone-600 transition-colors cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center -mr-2.5 -mt-2.5"
+                        className="absolute right-3.5 top-3.5 text-zinc-400 hover:text-zinc-200 transition-colors cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center -mr-2.5 -mt-2.5"
                       >
                         {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
@@ -837,9 +833,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                       id="rememberMe"
                       checked={rememberMe}
                       onChange={(e) => setRememberMe(e.target.checked)}
-                      className="w-4 h-4 rounded text-red-600 focus:ring-red-500 border-[#EAE3D2] cursor-pointer"
+                      className="w-4 h-4 rounded text-red-600 focus:ring-red-500 border-zinc-700 bg-[#09090B] cursor-pointer"
                     />
-                    <label htmlFor="rememberMe" className="text-xs text-stone-600 select-none cursor-pointer font-medium">
+                    <label htmlFor="rememberMe" className="text-xs text-zinc-400 select-none cursor-pointer font-medium">
                       Remember me
                     </label>
                   </div>
@@ -848,7 +844,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                   <button
                     type="submit"
                     disabled={isSubmitting}
-                    className="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 text-white font-bold text-sm shadow-lg shadow-red-500/25 transition-all cursor-pointer flex items-center justify-center space-x-2 disabled:opacity-50 active:scale-[0.99] min-h-[44px]"
+                    className="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 text-white font-bold text-sm shadow-lg shadow-red-600/25 transition-all cursor-pointer flex items-center justify-center space-x-2 disabled:opacity-50 active:scale-[0.99] min-h-[44px]"
                   >
                     {isSubmitting ? (
                       <span>Authenticating...</span>
@@ -865,11 +861,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                 <form id="panel-register" role="tabpanel" aria-labelledby="tab-register" onSubmit={handleSignUp} className="space-y-4 text-left">
                   {/* Full Name */}
                   <div className="space-y-1.5">
-                    <label htmlFor="register-name-input" className="text-[11px] font-bold text-stone-700 uppercase tracking-wider block">
+                    <label htmlFor="register-name-input" className="text-[11px] font-bold text-zinc-300 uppercase tracking-wider block">
                       Full Name
                     </label>
                     <div className="relative">
-                      <User className="w-4 h-4 absolute left-3.5 top-3.5 text-stone-400" />
+                      <User className="w-4 h-4 absolute left-3.5 top-3.5 text-zinc-500" />
                       <input
                         type="text"
                         id="register-name-input"
@@ -878,18 +874,18 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                         value={name}
                         onChange={(e) => setName(e.target.value)}
                         placeholder="Your Full Name"
-                        className="w-full pl-10 pr-4 py-3 rounded-xl bg-white border border-[#EAE3D2] text-stone-900 placeholder-stone-400 focus:border-red-500 focus:ring-2 focus:ring-red-100 outline-none text-base sm:text-sm min-h-[44px] transition-all shadow-sm"
+                        className="w-full pl-10 pr-4 py-3 rounded-xl bg-[#09090B] border border-zinc-800 text-white placeholder-zinc-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 outline-none text-base sm:text-sm min-h-[44px] transition-all shadow-sm"
                       />
                     </div>
                   </div>
 
                   {/* Username or Email */}
                   <div className="space-y-1.5">
-                    <label htmlFor="register-email" className="text-[11px] font-bold text-stone-700 uppercase tracking-wider block">
+                    <label htmlFor="register-email" className="text-[11px] font-bold text-zinc-300 uppercase tracking-wider block">
                       Username or Email
                     </label>
                     <div className="relative">
-                      <Mail className="w-4 h-4 absolute left-3.5 top-3.5 text-stone-400" />
+                      <Mail className="w-4 h-4 absolute left-3.5 top-3.5 text-zinc-500" />
                       <input
                         id="register-email"
                         type="email"
@@ -898,18 +894,18 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         placeholder="name@example.com"
-                        className="w-full pl-10 pr-4 py-3 rounded-xl bg-white border border-[#EAE3D2] text-stone-900 placeholder-stone-400 focus:border-red-500 focus:ring-2 focus:ring-red-100 outline-none text-base sm:text-sm min-h-[44px] transition-all shadow-sm"
+                        className="w-full pl-10 pr-4 py-3 rounded-xl bg-[#09090B] border border-zinc-800 text-white placeholder-zinc-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 outline-none text-base sm:text-sm min-h-[44px] transition-all shadow-sm"
                       />
                     </div>
                   </div>
 
                   {/* Password */}
                   <div className="space-y-1.5">
-                    <label htmlFor="register-password" className="text-[11px] font-bold text-stone-700 uppercase tracking-wider block">
+                    <label htmlFor="register-password" className="text-[11px] font-bold text-zinc-300 uppercase tracking-wider block">
                       Password
                     </label>
                     <div className="relative">
-                      <Lock className="w-4 h-4 absolute left-3.5 top-3.5 text-stone-400" />
+                      <Lock className="w-4 h-4 absolute left-3.5 top-3.5 text-zinc-500" />
                       <input
                         id="register-password"
                         type={showPassword ? 'text' : 'password'}
@@ -918,13 +914,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         placeholder="••••••••"
-                        className="w-full pl-10 pr-10 py-3 rounded-xl bg-white border border-[#EAE3D2] text-stone-900 placeholder-stone-400 focus:border-red-500 focus:ring-2 focus:ring-red-100 outline-none text-base sm:text-sm min-h-[44px] transition-all shadow-sm font-mono"
+                        className="w-full pl-10 pr-10 py-3 rounded-xl bg-[#09090B] border border-zinc-800 text-white placeholder-zinc-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 outline-none text-base sm:text-sm min-h-[44px] transition-all shadow-sm font-mono"
                       />
                       <button
                         type="button"
                         aria-label={showPassword ? 'Hide password' : 'Show password'}
                         onClick={() => setShowPassword(!showPassword)}
-                        className="absolute right-3.5 top-3.5 text-stone-400 hover:text-stone-600 transition-colors cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center -mr-2.5 -mt-2.5"
+                        className="absolute right-3.5 top-3.5 text-zinc-400 hover:text-zinc-200 transition-colors cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center -mr-2.5 -mt-2.5"
                       >
                         {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
@@ -933,11 +929,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
 
                   {/* Confirm Password */}
                   <div className="space-y-1.5">
-                    <label htmlFor="register-confirm-password" className="text-[11px] font-bold text-stone-700 uppercase tracking-wider block">
+                    <label htmlFor="register-confirm-password" className="text-[11px] font-bold text-zinc-300 uppercase tracking-wider block">
                       Confirm Password
                     </label>
                     <div className="relative">
-                      <Lock className="w-4 h-4 absolute left-3.5 top-3.5 text-stone-400" />
+                      <Lock className="w-4 h-4 absolute left-3.5 top-3.5 text-zinc-500" />
                       <input
                         id="register-confirm-password"
                         type={showPassword ? 'text' : 'password'}
@@ -946,7 +942,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
                         placeholder="••••••••"
-                        className="w-full pl-10 pr-4 py-3 rounded-xl bg-white border border-[#EAE3D2] text-stone-900 placeholder-stone-400 focus:border-red-500 focus:ring-2 focus:ring-red-100 outline-none text-base sm:text-sm min-h-[44px] transition-all shadow-sm font-mono"
+                        className="w-full pl-10 pr-4 py-3 rounded-xl bg-[#09090B] border border-zinc-800 text-white placeholder-zinc-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 outline-none text-base sm:text-sm min-h-[44px] transition-all shadow-sm font-mono"
                       />
                     </div>
                   </div>
@@ -955,7 +951,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                   <button
                     type="submit"
                     disabled={isSubmitting}
-                    className="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 text-white font-bold text-sm shadow-lg shadow-red-500/25 transition-all cursor-pointer flex items-center justify-center space-x-2 disabled:opacity-50 active:scale-[0.99] min-h-[44px]"
+                    className="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 text-white font-bold text-sm shadow-lg shadow-red-600/25 transition-all cursor-pointer flex items-center justify-center space-x-2 disabled:opacity-50 active:scale-[0.99] min-h-[44px]"
                   >
                     {isSubmitting ? (
                       <span>Creating Account...</span>
@@ -971,9 +967,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
 
               {/* Divider */}
               <div className="my-5 flex items-center space-x-3">
-                <div className="flex-1 h-[1px] bg-[#EAE3D2]" />
-                <span className="text-xs text-stone-400 font-medium">or</span>
-                <div className="flex-1 h-[1px] bg-[#EAE3D2]" />
+                <div className="flex-1 h-[1px] bg-zinc-800" />
+                <span className="text-xs text-zinc-500 font-medium">or</span>
+                <div className="flex-1 h-[1px] bg-zinc-800" />
               </div>
 
               {/* Google Sign In Button */}
@@ -982,7 +978,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                   type="button"
                   onClick={handleGoogleSignIn}
                   disabled={isGoogleLoading || isSubmitting}
-                  className="w-full py-3 px-4 rounded-xl border border-[#EAE3D2] bg-[#FFFDF9] hover:bg-[#F5F0E4] text-stone-800 font-semibold text-xs shadow-sm transition-all cursor-pointer flex items-center justify-center space-x-2.5 disabled:opacity-50 active:scale-[0.99]"
+                  className="w-full py-3 px-4 rounded-xl border border-zinc-800 bg-[#18181B] hover:bg-zinc-800 text-zinc-100 font-semibold text-xs shadow-sm transition-all cursor-pointer flex items-center justify-center space-x-2.5 disabled:opacity-50 active:scale-[0.99]"
                 >
                   {isGoogleLoading ? (
                     <span className="flex items-center space-x-2">
@@ -1022,11 +1018,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                     <button
                       type="button"
                       onClick={() => setShowForgotModal(true)}
-                      className="text-red-600 hover:text-red-700 hover:underline cursor-pointer"
+                      className="text-red-400 hover:text-red-300 hover:underline cursor-pointer"
                     >
                       Forgot password?
                     </button>
-                    <span className="text-stone-400">&middot;</span>
+                    <span className="text-zinc-600">&middot;</span>
                     <button
                       type="button"
                       onClick={() => {
@@ -1034,14 +1030,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                         setLocalError(null);
                         clearAuthError();
                       }}
-                      className="text-red-600 hover:text-red-700 hover:underline cursor-pointer"
+                      className="text-red-400 hover:text-red-300 hover:underline cursor-pointer"
                     >
                       Create account
                     </button>
                   </>
                 ) : (
                   <>
-                    <span className="text-stone-500">Already have an account?</span>
+                    <span className="text-zinc-400">Already have an account?</span>
                     <button
                       type="button"
                       onClick={() => {
@@ -1049,7 +1045,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                         setLocalError(null);
                         clearAuthError();
                       }}
-                      className="text-red-600 hover:text-red-700 hover:underline cursor-pointer"
+                      className="text-red-400 hover:text-red-300 hover:underline cursor-pointer"
                     >
                       Sign in
                     </button>
@@ -1060,7 +1056,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
 
             {/* 9. Existing Trustpilot Review Badge & Metrics */}
             <div className="flex flex-col items-center space-y-2 text-center w-full pt-1">
-              <div className="flex items-center space-x-2 bg-[#FFFDF9]/90 border border-[#EAE3D2] shadow-sm px-3.5 py-1.5 rounded-xl">
+              <div className="flex items-center space-x-2 bg-[#111111]/95 border border-zinc-800 shadow-sm px-3.5 py-1.5 rounded-xl">
                 {/* 5 Green Trustpilot Stars */}
                 <div className="flex items-center space-x-0.5">
                   {[1, 2, 3, 4, 5].map((star) => (
@@ -1069,16 +1065,16 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                     </div>
                   ))}
                 </div>
-                <span className="font-bold text-stone-900 text-xs">4.8</span>
+                <span className="font-bold text-white text-xs">4.8</span>
                 <div className="flex items-center text-[#00b67a] text-[11px] font-bold">
                   <span>★ Trustpilot</span>
                 </div>
               </div>
 
-              <p className="text-xs text-stone-600 font-medium tracking-tight">
-                Trusted by <span className="font-bold text-stone-800">thousands of resellers</span> &nbsp;&middot;&nbsp; 
-                <span className="font-bold text-stone-800">2,487</span> services &nbsp;&middot;&nbsp; 
-                <span className="font-bold text-stone-800">24/7</span> support
+              <p className="text-xs text-zinc-400 font-medium tracking-tight">
+                Trusted by <span className="font-bold text-white">thousands of resellers</span> &nbsp;&middot;&nbsp; 
+                <span className="font-bold text-white">2,487</span> services &nbsp;&middot;&nbsp; 
+                <span className="font-bold text-white">24/7</span> support
               </p>
             </div>
           </motion.div>
@@ -1183,15 +1179,15 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
               initial={{ opacity: 0, scale: 0.95, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 10 }}
-              className="w-full max-w-md bg-[#FFFDF9] border border-[#EAE3D2] rounded-3xl overflow-hidden shadow-2xl relative z-10 p-6 text-left"
+              className="w-full max-w-md bg-[#111111] border border-zinc-800 rounded-3xl overflow-hidden shadow-2xl relative z-10 p-6 text-left"
             >
-              <div className="flex items-center justify-between pb-3 border-b border-[#EAE3D2]">
-                <h3 id="forgot-password-modal-title" className="text-base font-bold text-stone-900">Reset your password</h3>
+              <div className="flex items-center justify-between pb-3 border-b border-zinc-800">
+                <h3 id="forgot-password-modal-title" className="text-base font-bold text-white">Reset your password</h3>
                 <button
                   type="button"
                   aria-label="Close password reset modal"
                   onClick={() => setShowForgotModal(false)}
-                  className="p-1.5 rounded-lg hover:bg-[#F5F0E4] text-stone-400 hover:text-stone-700 transition-colors cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center"
+                  className="p-1.5 rounded-lg hover:bg-zinc-900 text-zinc-400 hover:text-zinc-200 transition-colors cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -1199,10 +1195,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
 
               {forgotMessage ? (
                 <div className="py-6 text-center space-y-4">
-                  <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
+                  <div className="w-12 h-12 rounded-full bg-emerald-950/60 border border-emerald-500/30 text-emerald-400 flex items-center justify-center mx-auto">
                     <CheckCircle className="w-6 h-6" />
                   </div>
-                  <p className="text-xs text-stone-600 leading-relaxed font-medium">{forgotMessage}</p>
+                  <p className="text-xs text-zinc-300 leading-relaxed font-medium">{forgotMessage}</p>
                   <button
                     onClick={() => {
                       setShowForgotModal(false);
@@ -1215,11 +1211,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                 </div>
               ) : (
                 <form onSubmit={handleForgotSubmit} className="py-4 space-y-4">
-                  <p className="text-xs text-stone-500 leading-relaxed">
+                  <p className="text-xs text-zinc-400 leading-relaxed">
                     Enter the email address registered with your account. We'll send you verification instructions.
                   </p>
                   <div className="space-y-1.5">
-                    <label htmlFor="forgot-email" className="text-[11px] font-bold text-stone-700 uppercase tracking-wider block">
+                    <label htmlFor="forgot-email" className="text-[11px] font-bold text-zinc-300 uppercase tracking-wider block">
                       Registered Email
                     </label>
                     <input
@@ -1230,12 +1226,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                       value={forgotEmail}
                       onChange={(e) => setForgotEmail(e.target.value)}
                       placeholder="name@example.com"
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#EAE3D2] text-stone-900 placeholder-stone-400 focus:border-red-500 focus:ring-2 focus:ring-red-100 outline-none text-xs transition-all min-h-[44px]"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#09090B] border border-zinc-800 text-white placeholder-zinc-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 outline-none text-xs transition-all min-h-[44px]"
                     />
                   </div>
                   <button
                     type="submit"
-                    className="w-full py-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs shadow-md shadow-red-500/20 transition-all cursor-pointer min-h-[44px]"
+                    className="w-full py-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs shadow-md shadow-red-600/20 transition-all cursor-pointer min-h-[44px]"
                   >
                     Send Reset Link
                   </button>
@@ -1255,7 +1251,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setShowServicesModal(false)}
-              className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+              className="absolute inset-0 bg-black/75 backdrop-blur-sm"
             />
 
             <motion.div
@@ -1265,33 +1261,33 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
               initial={{ opacity: 0, scale: 0.95, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 10 }}
-              className="w-full max-w-4xl bg-[#FFFDF9] border border-[#EAE3D2] rounded-3xl overflow-hidden shadow-2xl relative flex flex-col max-h-[88dvh] z-10 text-left"
+              className="w-full max-w-4xl bg-[#111111] border border-zinc-800 rounded-3xl overflow-hidden shadow-2xl relative flex flex-col max-h-[88dvh] z-10 text-left"
             >
-              <div className="p-4 sm:p-6 border-b border-[#EAE3D2] flex items-center justify-between gap-3">
+              <div className="p-4 sm:p-6 border-b border-zinc-800 flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <h3 id="services-catalog-modal-title" className="text-base sm:text-lg font-bold text-stone-900 font-display">Services catalog</h3>
-                  <p className="text-xs text-stone-500">Inspect active social media marketing services ({filteredServices.length} total).</p>
+                  <h3 id="services-catalog-modal-title" className="text-base sm:text-lg font-bold text-white font-display">Services catalog</h3>
+                  <p className="text-xs text-zinc-400">Inspect active social media marketing services ({filteredServices.length} total).</p>
                 </div>
                 <button
                   type="button"
                   aria-label="Close services catalog modal"
                   onClick={() => setShowServicesModal(false)}
-                  className="p-1.5 rounded-xl hover:bg-[#F5F0E4] text-stone-400 hover:text-stone-700 transition-colors cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0"
+                  className="p-1.5 rounded-xl hover:bg-zinc-900 text-zinc-400 hover:text-zinc-200 transition-colors cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
 
-              <div className="p-3.5 sm:p-4 bg-[#FAF7EE] border-b border-[#EAE3D2] flex flex-col md:flex-row gap-3 items-center">
+              <div className="p-3.5 sm:p-4 bg-[#09090B] border-b border-zinc-800 flex flex-col md:flex-row gap-3 items-center">
                 <div className="w-full md:flex-1 relative">
-                  <Search className="w-4 h-4 absolute left-3.5 top-3.5 text-stone-400" />
+                  <Search className="w-4 h-4 absolute left-3.5 top-3.5 text-zinc-500" />
                   <input
                     type="text"
                     aria-label="Search active services"
                     placeholder="Search active services..."
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white border border-[#EAE3D2] text-base sm:text-xs text-stone-900 placeholder-stone-400 focus:outline-none focus:border-red-500 transition-colors shadow-sm min-h-[44px]"
+                    className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#141414] border border-zinc-800 text-base sm:text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-red-500 transition-colors shadow-sm min-h-[44px]"
                   />
                 </div>
 
@@ -1303,7 +1299,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                       className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer min-h-[38px] ${
                         filterCategory === cat
                           ? 'bg-red-600 text-white shadow-sm'
-                          : 'bg-white hover:bg-[#F5F0E4] text-stone-600 border border-[#EAE3D2]'
+                          : 'bg-[#18181B] hover:bg-zinc-800 text-zinc-300 border border-zinc-800'
                       }`}
                     >
                       {cat}
@@ -1317,60 +1313,60 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                 <div className="md:hidden space-y-2.5">
                   {filteredServices.length > 0 ? (
                     filteredServices.slice(0, visiblePublicServicesCount).map((srv) => (
-                      <div key={srv.id} className="content-auto p-3.5 rounded-2xl border border-[#EAE3D2] bg-white space-y-1.5 shadow-2xs">
+                      <div key={srv.id} className="content-auto p-3.5 rounded-2xl border border-zinc-800 bg-[#161616] space-y-1.5 shadow-2xs">
                         <div className="flex items-start justify-between gap-2">
-                          <span className="text-[11px] font-mono font-bold text-red-600">#{srv.id}</span>
-                          <span className="text-sm font-mono font-bold text-emerald-600 tabular-nums shrink-0">${srv.pricePerThousand.toFixed(2)} / 1K</span>
+                          <span className="text-[11px] font-mono font-bold text-red-400">#{srv.id}</span>
+                          <span className="text-sm font-mono font-bold text-emerald-400 tabular-nums shrink-0">${srv.pricePerThousand.toFixed(2)} / 1K</span>
                         </div>
-                        <div className="text-xs font-semibold text-stone-900 leading-snug break-words">{srv.name}</div>
+                        <div className="text-xs font-semibold text-white leading-snug break-words">{srv.name}</div>
                         {srv.description && (
-                          <div className="text-[11px] text-stone-500 line-clamp-2">{srv.description}</div>
+                          <div className="text-[11px] text-zinc-400 line-clamp-2">{srv.description}</div>
                         )}
-                        <div className="text-[11px] text-stone-500 font-mono tabular-nums pt-0.5">
+                        <div className="text-[11px] text-zinc-400 font-mono tabular-nums pt-0.5">
                           Min {srv.minAmount} · Max {srv.maxAmount}
                         </div>
                       </div>
                     ))
                   ) : (
-                    <div className="text-center py-12 text-stone-400 font-mono text-xs">
+                    <div className="text-center py-12 text-zinc-500 font-mono text-xs">
                       No matching services found.
                     </div>
                   )}
                 </div>
 
                 {/* Desktop Table */}
-                <div className="hidden md:block rounded-2xl border border-[#EAE3D2] overflow-x-auto touch-scroll-x shadow-sm">
+                <div className="hidden md:block rounded-2xl border border-zinc-800 bg-[#0D0D0D] overflow-x-auto touch-scroll-x shadow-sm">
                   <table className="w-full text-left border-collapse min-w-[500px]">
                     <thead>
-                      <tr className="border-b border-[#EAE3D2] bg-[#FAF7EE] text-stone-600 text-xs font-bold uppercase tracking-wider">
+                      <tr className="border-b border-zinc-800 bg-[#09090B] text-zinc-400 text-xs font-bold uppercase tracking-wider">
                         <th className="px-4 py-3">ID</th>
                         <th className="px-4 py-3">Service Name</th>
                         <th className="px-4 py-3 text-right">Price per 1k</th>
                         <th className="px-4 py-3 text-center">Min / Max</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#EAE3D2] text-xs">
+                    <tbody className="divide-y divide-zinc-800 text-xs">
                       {filteredServices.length > 0 ? (
                         filteredServices.slice(0, visiblePublicServicesCount).map((srv) => (
-                          <tr key={srv.id} className="content-auto hover:bg-[#FAF7EE]/60 transition-colors">
-                            <td className="px-4 py-3 text-stone-400 font-mono tabular-nums">#{srv.id}</td>
+                          <tr key={srv.id} className="content-auto hover:bg-zinc-900/60 transition-colors">
+                            <td className="px-4 py-3 text-zinc-500 font-mono tabular-nums">#{srv.id}</td>
                             <td className="px-4 py-3">
-                              <div className="font-semibold text-stone-900">{srv.name}</div>
+                              <div className="font-semibold text-white">{srv.name}</div>
                               {srv.description && (
-                                <div className="text-[10px] text-stone-500 mt-0.5">{srv.description}</div>
+                                <div className="text-[10px] text-zinc-400 mt-0.5">{srv.description}</div>
                               )}
                             </td>
-                            <td className="px-4 py-3 text-right font-mono font-bold text-emerald-600 tabular-nums">
+                            <td className="px-4 py-3 text-right font-mono font-bold text-emerald-400 tabular-nums">
                               ${srv.pricePerThousand.toFixed(2)}
                             </td>
-                            <td className="px-4 py-3 text-center text-stone-500 font-mono tabular-nums">
+                            <td className="px-4 py-3 text-center text-zinc-400 font-mono tabular-nums">
                               {srv.minAmount} / {srv.maxAmount}
                             </td>
                           </tr>
                         ))
                       ) : (
                         <tr>
-                          <td colSpan={4} className="text-center py-12 text-stone-400 font-mono">
+                          <td colSpan={4} className="text-center py-12 text-zinc-500 font-mono">
                             No matching services found.
                           </td>
                         </tr>
@@ -1384,7 +1380,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                     <button
                       type="button"
                       onClick={() => setVisiblePublicServicesCount((prev) => prev + 50)}
-                      className="w-full sm:w-auto px-5 py-2.5 min-h-[42px] rounded-xl bg-white hover:bg-[#F5F0E4] border border-[#EAE3D2] text-stone-800 text-xs font-bold cursor-pointer transition-colors"
+                      className="w-full sm:w-auto px-5 py-2.5 min-h-[42px] rounded-xl bg-[#18181B] hover:bg-zinc-800 border border-zinc-800 text-zinc-100 text-xs font-bold cursor-pointer transition-colors"
                     >
                       Load More Services ({filteredServices.length - visiblePublicServicesCount} remaining)
                     </button>
@@ -1392,8 +1388,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                 )}
               </div>
 
-              <div className="p-3.5 sm:p-4 border-t border-[#EAE3D2] bg-[#FAF7EE] flex justify-between items-center text-xs gap-2">
-                <div className="text-stone-500 flex items-center space-x-1">
+              <div className="p-3.5 sm:p-4 border-t border-zinc-800 bg-[#09090B] flex justify-between items-center text-xs gap-2">
+                <div className="text-zinc-400 flex items-center space-x-1">
                   <Users className="w-3.5 h-3.5 text-red-500 shrink-0" />
                   <span className="truncate">Public Services Explorer</span>
                 </div>

@@ -21,7 +21,7 @@ const FAQ_DATA: FaqItem[] = [
   {
     question: 'Do you offer an API and child panels?',
     answer:
-      'Yes! We provide a high-performance RESTful API for developers and resellers with instant order placement, status checks, and balance inquiries. We also offer fully hosted, turnkey Child Panels that connect directly to YouthSMM, enabling you to run your own branded SMM business with custom pricing.',
+      'Yes! We provide a high-performance RESTful API for developers and resellers with instant order placement, status checks, and balance inquiries. We also offer fully hosted, turnkey Child Panels that connect directly to securesmm.in, enabling you to run your own branded SMM business with custom pricing.',
   },
   {
     question: 'Are the services safe for my accounts?',
@@ -45,21 +45,21 @@ export const LoginFaqSection: React.FC = () => {
   return (
     <section
       id="faq-section"
-      className="w-full py-16 sm:py-20 px-4 sm:px-6 border-t border-[#EAE3D2] relative z-10 box-border"
+      className="w-full py-16 sm:py-20 px-4 sm:px-6 border-t border-zinc-800 relative z-10 box-border"
     >
       <div className="w-full max-w-3xl mx-auto relative z-10 box-border">
         {/* Section Heading */}
         <div className="text-center mb-10 sm:mb-12">
-          <h2 className="text-2xl sm:text-3xl md:text-4xl font-black tracking-tight text-stone-900 font-display">
+          <h2 className="text-2xl sm:text-3xl md:text-4xl font-black tracking-tight text-white font-display">
             Questions, answered
           </h2>
-          <p className="text-xs sm:text-sm text-stone-600 mt-2.5 max-w-md mx-auto leading-relaxed">
+          <p className="text-xs sm:text-sm text-zinc-400 mt-2.5 max-w-md mx-auto leading-relaxed">
             Everything you need to know about our services, delivery times, and reseller platform.
           </p>
         </div>
 
-        {/* Accordion List with subtle cream divider lines */}
-        <div className="divide-y divide-[#EAE3D2] border-y border-[#EAE3D2]">
+        {/* Accordion List with subtle divider lines */}
+        <div className="divide-y divide-zinc-800 border-y border-zinc-800">
           {FAQ_DATA.map((faq, index) => {
             const isOpen = openIndex === index;
             return (
@@ -71,22 +71,22 @@ export const LoginFaqSection: React.FC = () => {
                   aria-expanded={isOpen}
                 >
                   <span
-                    className={`text-sm sm:text-base font-bold text-stone-900 transition-colors group-hover:text-red-600 pr-4 ${
-                      isOpen ? 'text-red-600' : ''
+                    className={`text-sm sm:text-base font-bold transition-colors group-hover:text-red-400 pr-4 ${
+                      isOpen ? 'text-red-400' : 'text-white'
                     }`}
                   >
                     {faq.question}
                   </span>
                   <div
-                    className={`p-1.5 rounded-xl transition-all flex-shrink-0 ${
+                    className={`p-1.5 rounded-xl border transition-all flex-shrink-0 ${
                       isOpen
-                        ? 'bg-red-50 text-red-600 shadow-xs'
-                        : 'bg-[#F5F0E4] group-hover:bg-red-50 text-stone-500 group-hover:text-red-600'
+                        ? 'bg-red-950/60 border-red-500/30 text-red-400 shadow-xs'
+                        : 'bg-zinc-900 border-zinc-800 group-hover:bg-red-950/50 group-hover:border-red-500/30 text-zinc-400 group-hover:text-red-400'
                     }`}
                   >
                     <ChevronDown
                       className={`w-4 h-4 sm:w-5 sm:h-5 transition-transform duration-300 ${
-                        isOpen ? 'rotate-180 text-red-600' : ''
+                        isOpen ? 'rotate-180 text-red-400' : ''
                       }`}
                     />
                   </div>
@@ -101,7 +101,7 @@ export const LoginFaqSection: React.FC = () => {
                       transition={{ duration: 0.25, ease: 'easeInOut' }}
                       className="overflow-hidden"
                     >
-                      <p className="text-xs sm:text-sm text-stone-600 font-normal leading-relaxed pt-3 pb-1">
+                      <p className="text-xs sm:text-sm text-zinc-300 font-normal leading-relaxed pt-3 pb-1">
                         {faq.answer}
                       </p>
                     </motion.div>

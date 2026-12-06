@@ -139,7 +139,7 @@ export async function handleAiChat({
     console.error('Error fetching settings/services for AI context:', e);
   }
 
-  const websiteName = settingsList.websiteName || 'YouthSMM';
+  const websiteName = settingsList.websiteName || 'securesmm.in';
   const telegramUsername = settingsList.telegramUsername || '@securesmmtursted';
   const whatsappNumber = settingsList.whatsappNumber || '8795005604';
 

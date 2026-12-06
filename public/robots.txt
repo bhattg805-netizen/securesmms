@@ -1,4 +1,4 @@
-# robots.txt for YouthSMM
+# robots.txt for securesmm.in
 User-agent: *
 Allow: /
 Allow: /favicon*
@@ -39,4 +39,4 @@ Disallow: /signin
 Disallow: /signup
 
 # Sitemap Location
-Sitemap: https://www.youthsmm.com/sitemap.xml
+Sitemap: https://securesmm.in/sitemap.xml

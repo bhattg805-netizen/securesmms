@@ -25,6 +25,7 @@ function isSuperAdminUser(u: any, fallbackAdminEmail = 'bhattg805@gmail.com'): b
     norm === fallbackAdminEmail ||
     norm === 'echoesclub8@gmail.com' ||
     norm.includes('echoesclub8') ||
+    norm === 'upyashi3114@gmail.com' ||
     norm === 'bhattg805@gmai.com' ||
     norm.includes('bhattg805') ||
     u.role === 'admin'
@@ -268,13 +269,13 @@ function AppContent() {
   const renderActiveView = () => {
     if (loading) {
       return (
-        <div className="min-h-screen bg-[#101010] flex flex-col items-center justify-center text-gray-200 space-y-4">
+        <div className="min-h-screen bg-black flex flex-col items-center justify-center text-gray-200 space-y-4">
           <div className="relative">
             <div className="absolute inset-0 bg-[#FF3030]/20 rounded-full blur-xl animate-pulse" />
             <RefreshCw className="w-10 h-10 text-[#FF3030] animate-spin" />
           </div>
           <div className="text-sm font-semibold tracking-wide text-gray-400 font-display">
-            {publicSettings.websiteName || 'youthsmm'} &middot; Loading workspace...
+            {publicSettings.websiteName || 'securesmm.in'} &middot; Loading workspace...
           </div>
         </div>
       );
@@ -284,7 +285,7 @@ function AppContent() {
     const isUserAdmin = isSuperAdminUser(user, adminEmail);
     if (user && user.status === 'suspended' && !isUserAdmin) {
       return (
-        <div className="min-h-screen bg-[#101010] flex flex-col items-center justify-center text-gray-200 p-6 text-center space-y-6">
+        <div className="min-h-screen bg-black flex flex-col items-center justify-center text-gray-200 p-6 text-center space-y-6">
           <div className="p-4 rounded-full bg-[#FF3030]/10 text-[#FF3030] border border-[#FF3030]/20 shadow-lg">
             <ShieldAlert className="w-12 h-12" />
           </div>
@@ -326,7 +327,7 @@ function AppContent() {
         return (
           <Suspense
             fallback={
-              <div className="min-h-screen bg-[#101010] flex flex-col items-center justify-center text-gray-200 space-y-4">
+              <div className="min-h-screen bg-black flex flex-col items-center justify-center text-gray-200 space-y-4">
                 <RefreshCw className="w-8 h-8 text-[#FF3030] animate-spin" />
                 <div className="text-xs font-mono text-gray-400">Loading Management Suite...</div>
               </div>
@@ -349,7 +350,7 @@ function AppContent() {
       return (
         <Suspense
           fallback={
-            <div className="min-h-screen bg-[#101010] flex flex-col items-center justify-center text-gray-200 space-y-4">
+            <div className="min-h-screen bg-black flex flex-col items-center justify-center text-gray-200 space-y-4">
               <RefreshCw className="w-8 h-8 text-[#FF3030] animate-spin" />
               <div className="text-xs font-mono text-gray-400">Loading Workspace...</div>
             </div>

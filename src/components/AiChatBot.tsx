@@ -60,7 +60,7 @@ export const AiChatBot: React.FC<AiChatBotProps> = ({
   whatsappNumber = '8795005604',
   telegramUsername = '@securesmmtursted',
   telegramChannel = 'https://t.me/securesmmtursted',
-  websiteName = 'YouthSMM',
+  websiteName = 'securesmm.in',
 }) => {
   const [isOpen, setIsOpen] = useState(isEmbedded);
   const [isExpanded, setIsExpanded] = useState(false);
@@ -469,7 +469,7 @@ ${sampleOrderId} shows completed — Showing Completed Without Complete`,
         {loading && (
           <div className="flex items-center space-x-2 text-xs text-red-500 font-bold animate-pulse pl-10">
             <Bot className="w-4 h-4 animate-spin" />
-            <span>YouthSMM AI is checking & typing...</span>
+            <span>securesmm.in AI is checking & typing...</span>
           </div>
         )}
 
@@ -499,7 +499,7 @@ ${sampleOrderId} shows completed — Showing Completed Without Complete`,
         <div className="grid grid-cols-2 gap-2">
           {/* Top Row Left: WA Bot */}
           <a
-            href={`https://wa.me/91${cleanPhone}?text=${encodeURIComponent('Hi YouthSMM AI Bot, I need instant assistance with my order/account.')}`}
+            href={`https://wa.me/91${cleanPhone}?text=${encodeURIComponent('Hi securesmm.in AI Bot, I need instant assistance with my order/account.')}`}
             target="_blank"
             rel="noopener noreferrer"
             className="flex items-center justify-center space-x-2 py-2.5 px-3 rounded-2xl bg-[#22c55e] hover:bg-[#16a34a] text-white font-extrabold text-xs sm:text-sm shadow-md transition-all active:scale-95 cursor-pointer select-none"
@@ -513,7 +513,7 @@ ${sampleOrderId} shows completed — Showing Completed Without Complete`,
 
           {/* Top Row Right: WA Offers */}
           <a
-            href={`https://wa.me/91${cleanPhone}?text=${encodeURIComponent('Hi YouthSMM! Please share the latest exclusive offers and bonus discounts.')}`}
+            href={`https://wa.me/91${cleanPhone}?text=${encodeURIComponent('Hi securesmm.in! Please share the latest exclusive offers and bonus discounts.')}`}
             target="_blank"
             rel="noopener noreferrer"
             className="flex items-center justify-center space-x-2 py-2.5 px-3 rounded-2xl bg-[#22c55e] hover:bg-[#16a34a] text-white font-extrabold text-xs sm:text-sm shadow-md transition-all active:scale-95 cursor-pointer select-none"
@@ -652,8 +652,8 @@ ${sampleOrderId} shows completed — Showing Completed Without Complete`,
               whileHover={{ scale: 1.08 }}
               whileTap={{ scale: 0.94 }}
               onClick={() => setIsOpen(true)}
-              aria-label="Open YouthSMM AI Assistant"
-              title="YouthSMM AI Assistant"
+              aria-label="Open securesmm.in AI Assistant"
+              title="securesmm.in AI Assistant"
               className="group relative w-12 h-12 sm:w-16 sm:h-16 rounded-full bg-rose-50 dark:bg-rose-950/40 p-0.5 shadow-2xl shadow-red-500/30 hover:shadow-red-500/50 transition-all flex items-center justify-center cursor-pointer border-2 border-white/80 dark:border-white/30 hover:border-red-400 select-none focus:outline-none"
             >
               {/* Soft ambient pulse glow behind avatar (desktop only for mobile battery/FPS) */}
@@ -667,7 +667,7 @@ ${sampleOrderId} shows completed — Showing Completed Without Complete`,
               {/* Hover Tooltip */}
               <div className="absolute right-full mr-3 px-3 py-1.5 rounded-xl bg-gray-900/95 backdrop-blur-xs text-white text-xs font-bold whitespace-nowrap shadow-xl opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none border border-white/10 hidden sm:flex items-center space-x-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                <span>YouthSMM AI Support</span>
+                <span>securesmm.in AI Support</span>
               </div>
             </motion.button>
           </div>
