@@ -8,6 +8,7 @@ interface AnimatedLogoProps {
   showText?: boolean;
   theme?: 'dark' | 'light' | 'auto';
   badgeText?: string;
+  brandText?: string;
 }
 
 export const AnimatedLogo: React.FC<AnimatedLogoProps> = ({
@@ -16,6 +17,7 @@ export const AnimatedLogo: React.FC<AnimatedLogoProps> = ({
   showText = true,
   theme = 'auto',
   badgeText = 'SMM PANEL',
+  brandText,
 }) => {
   const [logoImg, setLogoImg] = React.useState<string>('');
   const [siteName, setSiteName] = React.useState<string>('securesmm.in');
@@ -60,7 +62,8 @@ export const AnimatedLogo: React.FC<AnimatedLogoProps> = ({
     xl: 'text-3xl sm:text-4xl',
   };
 
-  const name = (siteName || 'securesmm.in').toLowerCase() === 'ethicalsmm' || (siteName || '').toLowerCase() === 'youthsmm' ? 'securesmm.in' : (siteName || 'securesmm.in');
+  const rawName = brandText || siteName || 'securesmm.in';
+  const name = rawName.toLowerCase() === 'ethicalsmm' || rawName.toLowerCase() === 'youthsmm' ? 'securesmm.in' : rawName;
   const mid = name.toLowerCase().includes('secure') ? 6 : Math.ceil(name.length / 2);
   const prefix = name.slice(0, mid);
   const suffix = name.slice(mid);

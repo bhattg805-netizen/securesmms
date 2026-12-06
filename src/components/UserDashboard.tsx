@@ -51,8 +51,6 @@ import {
   Shield,
   Eye,
   EyeOff,
-  Sun,
-  Moon,
   Plus,
   Headphones,
   DollarSign,
@@ -156,18 +154,8 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     return {};
   });
 
-  // Theme State: securesmm.in Bold Red & Charcoal Dark (#000000, #111111, #1C1C1C, #FF3030)
-  const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
-    const saved = localStorage.getItem('user_theme_mode_v2');
-    if (saved === 'cream' || saved === 'light') return false;
-    return true; // Default to pure black & dark charcoal theme
-  });
-
-  const toggleTheme = () => {
-    const next = !isDarkMode;
-    setIsDarkMode(next);
-    localStorage.setItem('user_theme_mode_v2', next ? 'dark' : 'cream');
-  };
+  // Theme State: Dark mode only (Pure Black & Dark Charcoal #000000, #111111, #1C1C1C, #FF3030)
+  const isDarkMode = true;
 
   // Currency State (Supports INR, USD, EUR, PKR)
   const [currency, setCurrency] = useState<'INR' | 'USD' | 'EUR' | 'PKR'>(() => {
@@ -1621,24 +1609,6 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
               </>
             )}
           </div>
-
-          {/* Dark Mode / Cream Mode Switcher Button */}
-          <button
-            type="button"
-            onClick={toggleTheme}
-            title={isDarkMode ? 'Switch to Cream Mode' : 'Switch to Dark Mode'}
-            className={`w-9 h-9 rounded-full flex items-center justify-center shadow-xs transition-all hover:scale-105 active:scale-95 cursor-pointer ${
-              isDarkMode
-                ? 'bg-[#1C1C1C] border border-[#292929] text-amber-400 hover:bg-[#252525] hover:border-[#FF3030]/40'
-                : 'bg-white border border-[#EAE3D2] text-stone-700 hover:bg-[#F5F0E4]'
-            }`}
-          >
-            {isDarkMode ? (
-              <Sun className="w-4 h-4 text-amber-400" />
-            ) : (
-              <Moon className="w-4 h-4 text-stone-700" />
-            )}
-          </button>
 
           {/* User Profile Avatar Dropdown */}
           <div className="relative">
